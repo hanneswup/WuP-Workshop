@@ -9,14 +9,24 @@ from sklearn.model_selection import train_test_split
 st.set_page_config(page_title="Welche Kasse ist schneller?", page_icon="🛒", layout="wide")
 st.markdown('''<style>
 .stApp {background:#fff; color:#000055; font-family:Calibri,Arial,sans-serif}
-.block-container {max-width:1250px; padding-top:2rem}
+[data-testid="stMain"] {min-width:0}
+[data-testid="stMainBlockContainer"] {width:100%; max-width:1250px; min-width:0; padding:2rem clamp(1rem, 3vw, 3rem) 4rem; box-sizing:border-box}
+[data-testid="stMain"] [data-testid="stVerticalBlock"], [data-testid="stMain"] [data-testid="stHorizontalBlock"] {min-width:0}
+[data-testid="stMain"] [data-testid="column"] {min-width:0}
+[data-testid="stMain"] p, [data-testid="stMain"] h1, [data-testid="stMain"] h2, [data-testid="stMain"] h3 {overflow-wrap:anywhere}
+@media (max-width: 900px) {
+  [data-testid="stMain"] [data-testid="stHorizontalBlock"] {flex-wrap:wrap}
+  [data-testid="stMain"] [data-testid="column"] {flex:1 1 200px; width:auto; min-width:0}
+  h1 {font-size:clamp(2rem, 5vw, 3rem)}
+}
 h1,h2,h3 {color:#000055; font-family:Calibri,Arial,sans-serif; font-weight:700}
 h1 {letter-spacing:-.025em}
 .intro {color:#4b5672;font-size:1.12rem;max-width:900px}
 .tag {color:#6688bb;font-weight:700;letter-spacing:.13em;font-size:.78rem}
 [data-testid="stSidebar"] {background:#f1f3f9; border-right:1px solid #d5daea}
-[data-testid="stMetric"] {background:#f3f5fa;padding:20px;border-radius:0;border-left:4px solid #000055}
+[data-testid="stMetric"] {background:#f3f5fa;padding:16px;min-width:0;overflow:hidden;border-radius:0;border-left:4px solid #000055}
 [data-testid="stMetricLabel"] {color:#43516e}
+[data-testid="stMetricValue"] {font-size:clamp(1.25rem, 2.5vw, 2rem)}
 .stButton button[kind="primary"] {background:#000055;border-color:#000055;color:white;border-radius:0}
 .stButton button[kind="primary"]:hover {background:#334c84;border-color:#334c84;color:white}
 .stButton button {border-radius:0}
