@@ -9,7 +9,7 @@ from sklearn.model_selection import train_test_split
 st.set_page_config(page_title="Welche Kasse ist schneller?", page_icon="🛒", layout="centered")
 st.markdown('''<style>
 .stApp {background:#fff; color:#000055; font-family:Calibri,Arial,sans-serif}
-[data-testid="stMainBlockContainer"] {padding-top:2rem; box-sizing:border-box}
+[data-testid="stMainBlockContainer"] {padding-top:4rem; box-sizing:border-box}
 [data-testid="stMain"] [data-testid="stVerticalBlock"], [data-testid="stMain"] [data-testid="stHorizontalBlock"] {min-width:0}
 [data-testid="stMain"] [data-testid="column"] {min-width:0}
 [data-testid="stMain"] p, [data-testid="stMain"] h1, [data-testid="stMain"] h2, [data-testid="stMain"] h3 {overflow-wrap:anywhere}
