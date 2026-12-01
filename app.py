@@ -33,6 +33,17 @@ h1 {letter-spacing:-.025em}
 .stButton button {border-radius:0}
 [data-testid="stExpander"] {border-color:#d5daea;border-radius:0}
 hr {border-color:#d5daea}
+.checkout-card {background:#f1f3f9;border-top:4px solid #000055;padding:14px 12px 12px;min-height:180px;box-sizing:border-box}
+.checkout-card.selected {background:#e5eaf7;outline:2px solid #6688bb;outline-offset:-2px}
+.checkout-label {font-size:1.05rem;font-weight:700;color:#000055}
+.checkout-scene {display:flex;align-items:flex-end;gap:4px;min-height:74px;padding:12px 0 5px;border-bottom:3px solid #bbccee;overflow:hidden}
+.checkout-register {position:relative;flex:0 0 35px;height:28px;background:#000055;border-radius:3px 3px 0 0;margin-right:3px}
+.checkout-register:before {content:"";position:absolute;left:5px;top:-15px;width:19px;height:13px;border:3px solid #000055;background:white}
+.checkout-queue {display:flex;flex-wrap:wrap-reverse;align-items:flex-end;gap:5px;min-width:0}
+.checkout-person {display:block;width:13px;height:24px;border-radius:7px 7px 3px 3px;background:#6688bb;position:relative;margin-top:12px}
+.checkout-person:before {content:"";position:absolute;top:-10px;left:2px;width:9px;height:9px;border-radius:50%;background:#000055}
+.checkout-count {font-size:.87rem;color:#43516e;margin-top:8px}
+.checkout-result {font-size:.86rem;color:#000055;font-weight:700;margin-top:5px}
 </style>''', unsafe_allow_html=True)
 
 FEATURES = ["Kunden", "Artikel gesamt", "Barzahlungsanteil (%)", "Erfahrung", "Stoßzeit", "Wochentag", "Uhrzeit", "Offene Kassen", "Self-Checkout", "Aktionsartikel (%)", "Altersprüfung (%)"]
@@ -132,9 +143,23 @@ st.divider()
 st.subheader("1 · Erst das Bauchgefühl")
 st.write("Sie sehen zunächst nur, wie viele Menschen anstehen. Für welche Kasse entscheiden Sie sich?")
 cols = st.columns(4)
+revealed = st.session_state.get("reveal", False)
 for col, (lane, row) in zip(cols, scenario.iterrows()):
-    col.metric(f"Kasse {lane}", f"{int(row['Kunden'])} Personen")
-choice = st.radio("Meine Wahl", list(scenario.index), horizontal=True, key="choice", index=None)
+    with col:
+        count = int(row["Kunden"])
+        figures = '<span class="checkout-person"></span>' * count
+        selected = " selected" if st.session_state.get("choice") == lane else ""
+        result = f'<div class="checkout-result">Prognose: {fmt(predictions[lane])}</div>' if revealed else ""
+        if revealed and lane == predictions.idxmin():
+            result += '<div class="checkout-result">Modell-Empfehlung</div>'
+        st.markdown(f'<div class="checkout-card{selected}"><div class="checkout-label">Kasse {lane}</div><div class="checkout-scene" aria-hidden="true"><div class="checkout-register"></div><div class="checkout-queue">{figures}</div></div><div class="checkout-count">{count} Personen vor Ihnen</div>{result}</div>', unsafe_allow_html=True)
+        if st.button(f"Kasse {lane} wählen", key=f"choose_{lane}", use_container_width=True):
+            st.session_state.choice = lane
+            st.rerun()
+choice = st.session_state.get("choice")
+if choice:
+    st.caption(f"Ihre Wahl: Kasse {choice}")
+
 if st.button("Prognose aufdecken", type="primary", disabled=choice is None):
     st.session_state.reveal = True
 
@@ -163,7 +188,7 @@ if st.session_state.get("reveal") and choice is not None:
     st.bar_chart(predictions.rename("Prognose in Sekunden"), horizontal=True, color="#000055")
     forecast = pd.DataFrame({"Prognose": predictions.map(fmt), "Untergrenze": (predictions - interval).clip(lower=0).map(fmt), "Obergrenze": (predictions + interval).map(fmt)})
     st.dataframe(forecast, use_container_width=True)
-    st.caption(f"90%-Prognoseintervall aus separaten Kalibrierdaten; auf simulierten Testf?llen liegen {coverage:.0%} der tats?chlichen Zeiten darin. Keine Garantie für einzelne F?lle.")
+    st.caption(f"90%-Prognoseintervall aus separaten Kalibrierdaten; auf simulierten Testfällen liegen {coverage:.0%} der tatsächlichen Zeiten darin. Keine Garantie für einzelne Fälle.")
     st.caption("Prognosen sind Schätzungen, keine garantierten Wartezeiten. Bei Gleichstand der Personenzahl wird die erste Kasse gewählt.")
 
     st.divider()
