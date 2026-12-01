@@ -6,11 +6,12 @@ from sklearn.inspection import permutation_importance
 from sklearn.metrics import mean_absolute_error
 from sklearn.model_selection import train_test_split
 
-st.set_page_config(page_title="Welche Kasse ist schneller?", page_icon="🛒", layout="wide")
+st.set_page_config(page_title="Welche Kasse ist schneller?", page_icon="🛒", layout="centered")
 st.markdown('''<style>
 .stApp {background:#fff; color:#000055; font-family:Calibri,Arial,sans-serif}
-[data-testid="stMain"] {min-width:0}
-[data-testid="stMainBlockContainer"] {width:100%; max-width:1250px; min-width:0; padding:2rem clamp(1rem, 3vw, 3rem) 4rem; box-sizing:border-box}
+html, body, [data-testid="stAppViewContainer"], [data-testid="stAppViewContainer"] > section {max-width:100%; overflow-x:hidden}
+[data-testid="stMain"] {flex:1 1 0%; width:0; min-width:0; max-width:100%; overflow-x:hidden}
+[data-testid="stMainBlockContainer"] {width:auto; max-width:100%; min-width:0; padding:2rem clamp(1rem, 3vw, 3rem) 4rem; box-sizing:border-box}
 [data-testid="stMain"] [data-testid="stVerticalBlock"], [data-testid="stMain"] [data-testid="stHorizontalBlock"] {min-width:0}
 [data-testid="stMain"] [data-testid="column"] {min-width:0}
 [data-testid="stMain"] p, [data-testid="stMain"] h1, [data-testid="stMain"] h2, [data-testid="stMain"] h3 {overflow-wrap:anywhere}
@@ -21,7 +22,7 @@ st.markdown('''<style>
 }
 h1,h2,h3 {color:#000055; font-family:Calibri,Arial,sans-serif; font-weight:700}
 h1 {letter-spacing:-.025em}
-.intro {color:#4b5672;font-size:1.12rem;max-width:900px}
+.intro {color:#4b5672;font-size:1.12rem;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .tag {color:#6688bb;font-weight:700;letter-spacing:.13em;font-size:.78rem}
 [data-testid="stSidebar"] {background:#f1f3f9; border-right:1px solid #d5daea}
 [data-testid="stMetric"] {background:#f3f5fa;padding:16px;min-width:0;overflow:hidden;border-radius:0;border-left:4px solid #000055}
