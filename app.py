@@ -8,11 +8,23 @@ from sklearn.model_selection import train_test_split
 
 st.set_page_config(page_title="Welche Kasse ist schneller?", page_icon="🛒", layout="wide")
 st.markdown('''<style>
-.stApp {background:#f5f7fa;color:#142337} [data-testid="stMetric"] {background:white;padding:20px;border-radius:12px;border:1px solid #e3e8ee}
-h1,h2,h3 {color:#142c43} .intro {color:#596b7a;font-size:1.1rem} .tag {color:#007b78;font-weight:700;letter-spacing:.1em;font-size:.8rem}
+.stApp {background:#fff; color:#000055; font-family:Calibri,Arial,sans-serif}
+.block-container {max-width:1250px; padding-top:2rem}
+h1,h2,h3 {color:#000055; font-family:Calibri,Arial,sans-serif; font-weight:700}
+h1 {letter-spacing:-.025em}
+.intro {color:#4b5672;font-size:1.12rem;max-width:900px}
+.tag {color:#6688bb;font-weight:700;letter-spacing:.13em;font-size:.78rem}
+[data-testid="stSidebar"] {background:#f1f3f9; border-right:1px solid #d5daea}
+[data-testid="stMetric"] {background:#f3f5fa;padding:20px;border-radius:0;border-left:4px solid #000055}
+[data-testid="stMetricLabel"] {color:#43516e}
+.stButton button[kind="primary"] {background:#000055;border-color:#000055;color:white;border-radius:0}
+.stButton button[kind="primary"]:hover {background:#334c84;border-color:#334c84;color:white}
+.stButton button {border-radius:0}
+[data-testid="stExpander"] {border-color:#d5daea;border-radius:0}
+hr {border-color:#d5daea}
 </style>''', unsafe_allow_html=True)
 
-FEATURES = ["Kunden", "Artikel gesamt", "Barzahlungen", "Störungen", "Erfahrung", "Stoßzeit"]
+FEATURES = ["Kunden", "Artikel gesamt", "Barzahlungsanteil (%)", "Erfahrung", "Stoßzeit", "Wochentag", "Uhrzeit", "Offene Kassen", "Self-Checkout", "Aktionsartikel (%)", "Altersprüfung (%)"]
 
 @st.cache_data
 def create_data():
@@ -20,17 +32,28 @@ def create_data():
     n = 3500
     customers = rng.integers(1, 9, n)
     items = np.array([rng.integers(int(c)*3, int(c)*20+1) for c in customers])
-    cash = np.array([rng.binomial(int(c), .32) for c in customers])
-    disruptions = rng.binomial(customers, .12)
+    cash = rng.integers(0, 81, n)
     experience = rng.integers(1, 6, n)
-    peak = rng.binomial(1, .42, n)
-    # Simulation of checkout processes; seconds, with interactions and noise.
-    duration = (items * (3.6 - .35 * experience + .35 * peak)
-                + customers * 17 + cash * 9 + disruptions * (32 + 3 * peak)
+    weekday = rng.integers(0, 7, n)
+    hour = rng.integers(8, 21, n)
+    peak = ((hour >= 16) & (hour <= 19) | (weekday == 5)).astype(int)
+    open_lanes = rng.integers(1, 9, n)
+    self_checkout = rng.binomial(1, .5, n)
+    promotions = rng.integers(0, 61, n)
+    age_checks = rng.integers(0, 31, n)
+    # Expected shares are known estimates; individual events remain random.
+    cash_events = rng.binomial(customers, cash / 100)
+    checks = rng.binomial(customers, age_checks / 100)
+    disruptions = rng.binomial(customers, .08 + .04 * peak)
+    duration = (items * (3.6 - .35 * experience + .35 * peak + .004 * promotions)
+                + customers * (17 + 1.5 * peak + 2 / open_lanes)
+                + cash_events * 9 + checks * 18 + disruptions * 32
                 + rng.normal(0, 12 + 2 * customers, n))
     data = pd.DataFrame({"Kunden": customers, "Artikel gesamt": items,
-                         "Barzahlungen": cash, "Störungen": disruptions,
-                         "Erfahrung": experience, "Stoßzeit": peak})
+                         "Barzahlungsanteil (%)": cash, "Erfahrung": experience,
+                         "Stoßzeit": peak, "Wochentag": weekday, "Uhrzeit": hour,
+                         "Offene Kassen": open_lanes, "Self-Checkout": self_checkout,
+                         "Aktionsartikel (%)": promotions, "Altersprüfung (%)": age_checks})
     data["Wartezeit (Sek.)"] = np.maximum(duration, 10)
     return data
 
@@ -38,6 +61,7 @@ def create_data():
 def train_model():
     data = create_data()
     X_train, X_test, y_train, y_test = train_test_split(data[FEATURES], data["Wartezeit (Sek.)"], test_size=.25, random_state=21)
+    X_train, X_cal, y_train, y_cal = train_test_split(X_train, y_train, test_size=.25, random_state=22)
     model = RandomForestRegressor(n_estimators=100, min_samples_leaf=3, random_state=21, n_jobs=1)
     model.fit(X_train, y_train)
     pred = model.predict(X_test)
@@ -45,14 +69,19 @@ def train_model():
     slope, intercept = np.polyfit(X_train["Kunden"], y_train, 1)
     baseline = intercept + slope * X_test["Kunden"]
     imp = permutation_importance(model, X_test, y_test, n_repeats=5, random_state=21, scoring="neg_mean_absolute_error", n_jobs=1)
-    return model, mean_absolute_error(y_test, pred), mean_absolute_error(y_test, baseline), pd.Series(imp.importances_mean, index=FEATURES).sort_values()
+    residuals = np.abs(y_cal - model.predict(X_cal))
+    # Split-conformal interval, calibrated without using test cases.
+    q = np.quantile(residuals, min(1, np.ceil((len(residuals) + 1) * .9) / len(residuals)), method="higher")
+    coverage = np.mean(np.abs(y_test - pred) <= q)
+    return model, mean_absolute_error(y_test, pred), mean_absolute_error(y_test, baseline), pd.Series(imp.importances_mean, index=FEATURES).sort_values(), q, coverage
 
 def fmt(seconds):
     seconds = max(0, int(round(seconds)))
     return f"{seconds // 60}:{seconds % 60:02d} min"
 
-model, ml_error, rule_error, importance = train_model()
+model, ml_error, rule_error, importance, interval, coverage = train_model()
 
+st.image("assets/wieselhuber-logo.jpeg", width=260)
 st.markdown('<div class="tag">PROCESS EXCELLENCE · MACHINE LEARNING ERLEBEN</div>', unsafe_allow_html=True)
 st.title("Welche Kasse ist schneller?")
 st.markdown('<p class="intro">Vom Bauchgefühl zur datenbasierten Entscheidung – eine interaktive Reise durch Machine Learning am Beispiel der Supermarktkasse.</p>', unsafe_allow_html=True)
@@ -66,17 +95,23 @@ with st.sidebar:
             if key.startswith(("lane_", "choice", "reveal")):
                 del st.session_state[key]
         st.rerun()
-    defaults = {"A": (5, 45, 2, 0, 3, True), "B": (4, 32, 1, 0, 4, True), "C": (3, 48, 2, 1, 2, True), "D": (6, 24, 0, 0, 5, True)}
+    st.subheader("Rahmenbedingungen")
+    weekday = st.selectbox("Wochentag", range(7), format_func=lambda x: ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"][x], index=5, key="lane_weekday")
+    hour = st.slider("Uhrzeit", 8, 20, 17, format="%d Uhr", key="lane_hour")
+    peak = st.checkbox("Stoßzeit", value=(16 <= hour <= 19 or weekday == 5), key="lane_peak", help="Manuelle Einschätzung für das aktuelle Szenario.")
+    open_lanes = st.slider("Geöffnete Kassen", 1, 8, 4, key="lane_open")
+    self_checkout = st.checkbox("Self-Checkout verf?gbar", key="lane_self")
+    defaults = {"A": (5, 45, 30, 3, 10, 5), "B": (4, 32, 25, 4, 15, 5), "C": (3, 48, 40, 2, 20, 10), "D": (6, 24, 10, 5, 5, 0)}
     rows = []
     for lane, values in defaults.items():
         with st.expander(f"Kasse {lane}", expanded=False):
             customers = st.slider("Kunden vor Ihnen", 1, 8, values[0], key=f"lane_{lane}_customers")
             items = st.slider("Artikel insgesamt", 3, 160, values[1], key=f"lane_{lane}_items")
-            cash = st.slider("Davon Barzahlungen", 0, customers, min(values[2], customers), key=f"lane_{lane}_cash")
-            disruptions = st.slider("Störungen / Rückfragen", 0, customers, min(values[3], customers), key=f"lane_{lane}_disruptions")
-            experience = st.slider("Erfahrung der Kassenkraft", 1, 5, values[4], key=f"lane_{lane}_experience", help="1 = gering, 5 = hoch")
-            peak = st.checkbox("Stoßzeit", values[5], key=f"lane_{lane}_peak")
-            rows.append([customers, items, cash, disruptions, experience, int(peak)])
+            cash = st.slider("Erwarteter Barzahlungsanteil (%)", 0, 80, values[2], 5, key=f"lane_{lane}_cash")
+            experience = st.slider("Erfahrung der Kassenkraft", 1, 5, values[3], key=f"lane_{lane}_experience", help="1 = gering, 5 = hoch")
+            promotions = st.slider("Aktionsartikel (%)", 0, 60, values[4], 5, key=f"lane_{lane}_promotions")
+            checks = st.slider("Erwarteter Anteil mit Altersprüfung (%)", 0, 30, values[5], 5, key=f"lane_{lane}_checks")
+            rows.append([customers, items, cash, experience, int(peak), weekday, hour, open_lanes, int(self_checkout), promotions, checks])
 
 scenario = pd.DataFrame(rows, columns=FEATURES, index=list(defaults))
 scenario.index.name = "Kasse"
@@ -95,9 +130,11 @@ if st.button("Prognose aufdecken", type="primary", disabled=choice is None):
 if st.session_state.get("reveal") and choice is not None:
     st.divider()
     st.subheader("2 · Was steckt hinter der Wartezeit?")
-    st.write("Die Anzahl der Personen ist nur ein Teil des Bildes. Artikel, Zahlart, Störungen und die Erfahrung beeinflussen die Prozesszeit ebenfalls.")
+    st.write("Die Anzahl der Personen ist nur ein Teil des Bildes. Artikel, erwartete Zahlarten, Erfahrung und Rahmenbedingungen liefern zusätzliche Hinweise.")
     display = scenario.copy()
     display["Stoßzeit"] = display["Stoßzeit"].map({1: "Ja", 0: "Nein"})
+    display["Self-Checkout"] = display["Self-Checkout"].map({1: "Ja", 0: "Nein"})
+    display["Wochentag"] = display["Wochentag"].map(dict(enumerate(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"])))
     st.dataframe(display, use_container_width=True)
     st.caption("Erfahrung: 1 = gering, 5 = hoch. Die Simulation fasst mehrere Prozessschritte zu einer Wartezeit zusammen.")
 
@@ -112,7 +149,10 @@ if st.session_state.get("reveal") and choice is not None:
         st.success("Ihre Wahl liegt auch nach der Modellprognose vorne.")
     else:
         st.info(f"Das Modell schätzt Kasse {fastest} gegenüber Ihrer Wahl um {fmt(predictions[choice] - predictions[fastest])} schneller ein.")
-    st.bar_chart(predictions.rename("Prognose in Sekunden"), horizontal=True, color="#008b87")
+    st.bar_chart(predictions.rename("Prognose in Sekunden"), horizontal=True, color="#000055")
+    forecast = pd.DataFrame({"Prognose": predictions.map(fmt), "Untergrenze": (predictions - interval).clip(lower=0).map(fmt), "Obergrenze": (predictions + interval).map(fmt)})
+    st.dataframe(forecast, use_container_width=True)
+    st.caption(f"90%-Prognoseintervall aus separaten Kalibrierdaten; auf simulierten Testf?llen liegen {coverage:.0%} der tats?chlichen Zeiten darin. Keine Garantie für einzelne F?lle.")
     st.caption("Prognosen sind Schätzungen, keine garantierten Wartezeiten. Bei Gleichstand der Personenzahl wird die erste Kasse gewählt.")
 
     st.divider()
@@ -127,10 +167,14 @@ if st.session_state.get("reveal") and choice is not None:
     st.caption("Mittlerer absoluter Fehler auf denselben simulierten Testfällen. Die Vergleichsregel schätzt die Zeit nur anhand der Personenzahl; beide Verfahren wurden ausschließlich mit Trainingsdaten angepasst.")
     with st.expander("Welche Merkmale sind für das Modell hilfreich?"):
         st.write("Für jedes Merkmal werden im Testdatensatz die Werte vertauscht. Je stärker dadurch der mittlere Fehler steigt, desto wichtiger war das Merkmal für dieses Modell.")
-        st.bar_chart(importance.rename("Zusätzlicher Fehler in Sekunden"), horizontal=True, color="#008b87")
+        st.bar_chart(importance.rename("Zusätzlicher Fehler in Sekunden"), horizontal=True, color="#000055")
         st.caption("Permutation Importance auf simulierten Testdaten; keine Kausalwirkung und keine Aussage über einen realen Supermarkt.")
+    with st.expander("Welche Eingaben verwendet diese Prognose?"):
+        st.write("Alle nachstehenden Werte gehen gemeinsam in die Vorhersage ein. Die Merkmalswichtigkeit oben beschreibt den durchschnittlichen Nutzen im Testdatensatz; sie ist kein individueller Zeitbeitrag und kein Kausalnachweis.")
+        st.dataframe(display.loc[[choice]], use_container_width=True)
+        st.caption("Stoßzeit wird für das Szenario manuell gesetzt. Wochentag und Uhrzeit sind zusätzliche Merkmale; das Modell kann auch wenig hilfreiche Merkmale erhalten.")
     with st.expander("Grenzen der Demo"):
-        st.write("Die Daten wurden nach einer vereinfachten Formel erzeugt. In der Realität wären nicht alle Merkmale vorab sichtbar; insbesondere künftige Störungen und Zahlarten sind unsicher. Die Demo unterstellt diese Angaben als bekannt. Für einen Praxiseinsatz braucht es verfügbare, hochwertige Daten, eine Prüfung auf echten Fällen und laufende Überwachung.")
+        st.write("Die Daten wurden nach einer vereinfachten Formel erzeugt. In der Realität wären nicht alle Merkmale vorab sichtbar; insbesondere künftige Störungen und Zahlarten sind unsicher. Zahlarten und Altersprüfungen werden hier als geschätzte Anteile eingegeben; einzelne Ereignisse und Störungen bleiben zufällig. Self-Checkout ist in der Simulation bewusst ohne direkten Effekt enthalten. Für einen Praxiseinsatz braucht es verfügbare, hochwertige Daten, eine Prüfung auf echten Fällen und laufende Überwachung.")
     st.divider()
     st.subheader("5 · Wo ist Ihre Supermarktkasse?")
     st.write("Übertragen Sie das Prinzip auf einen wiederkehrenden Prozess in Ihrem Unternehmen:")
