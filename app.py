@@ -1,7 +1,4 @@
 ﻿import numpy as np
-from base64 import b64encode
-from pathlib import Path
-
 import pandas as pd
 import streamlit as st
 from sklearn.ensemble import RandomForestRegressor
@@ -169,22 +166,25 @@ def train_model():
     # Fit a simple reference rule using training data only.
     slope, intercept = np.polyfit(X_train["Kunden"], y_train, 1)
     baseline = intercept + slope * X_test["Kunden"]
-    imp = permutation_importance(model, X_test, y_test, n_repeats=5, random_state=21, scoring="neg_mean_absolute_error", n_jobs=1)
     residuals = np.abs(y_cal - model.predict(X_cal))
     # Split-conformal interval, calibrated without using test cases.
     q = np.quantile(residuals, min(1, np.ceil((len(residuals) + 1) * .9) / len(residuals)), method="higher")
     coverage = np.mean(np.abs(y_test - pred) <= q)
-    return model, learning, mean_absolute_error(y_test, baseline), pd.Series(imp.importances_mean, index=FEATURES).sort_values(), q, coverage
+    return model, learning, mean_absolute_error(y_test, baseline), q, coverage, X_test, y_test
+
+
+@st.cache_data(show_spinner="Merkmalswichtigkeit wird berechnet …")
+def feature_importance():
+    model, _, _, _, _, X_test, y_test = train_model()
+    result = permutation_importance(
+        model, X_test, y_test, n_repeats=5, random_state=21,
+        scoring="neg_mean_absolute_error", n_jobs=1,
+    )
+    return pd.Series(result.importances_mean, index=FEATURES).sort_values()
 
 def fmt(seconds):
     seconds = max(0, int(round(seconds)))
     return f"{seconds // 60}:{seconds % 60:02d} min"
-
-@st.cache_data
-def checkout_image_url():
-    image = Path(__file__).with_name("Bild.png")
-    return "data:image/png;base64," + b64encode(image.read_bytes()).decode("ascii")
-
 
 def checkout_card(lane, row, show_carts, prediction, recommended):
     count = int(row["Kunden"])
@@ -209,8 +209,6 @@ def checkout_card(lane, row, show_carts, prediction, recommended):
         f'<div class="checkout-count">{count} Personen vor Ihnen</div>{cart}{result}</div>'
     )
 
-
-model, learning, rule_error, importance, interval, coverage = train_model()
 
 st.image("assets/wieselhuber-logo.jpeg", width=260)
 st.markdown('<div class="tag">PROCESS EXCELLENCE · MACHINE LEARNING ERLEBEN</div>', unsafe_allow_html=True)
@@ -272,22 +270,25 @@ with st.sidebar:
 
 scenario = pd.DataFrame(rows, columns=FEATURES, index=list(defaults))
 scenario.index.name = "Kasse"
-predictions = pd.Series(model.predict(scenario), index=scenario.index)
-
 st.divider()
 st.subheader("1 · Erst das Bauchgefühl")
 st.write("Ändern Sie die Schlangen in der Seitenleiste und wählen Sie eine Kasse. Die Bildschilder 1 bis 3 entsprechen den Kassen A bis C.")
 show_carts = st.checkbox("Einkaufswagen-Füllstand anzeigen", key="choice_show_carts")
 revealed = st.session_state.get("reveal", False)
-fastest = predictions.idxmin()
+predictions = {}
+fastest = None
+if revealed:
+    model, learning, rule_error, interval, coverage, _, _ = train_model()
+    predictions = pd.Series(model.predict(scenario), index=scenario.index)
+    fastest = predictions.idxmin()
 cards = {
-    lane: checkout_card(lane, row, show_carts, predictions[lane] if revealed else None, lane == fastest)
+    lane: checkout_card(lane, row, show_carts, predictions.get(lane), lane == fastest)
     for lane, row in scenario.iterrows()
 }
 image_cards = "".join(cards[lane] for lane in ("A", "B", "C"))
 st.markdown(
     '<figure class="checkout-image-scene">'
-    f'<img class="checkout-photo" src="{checkout_image_url()}" width="1536" height="1024" '
+    '<img class="checkout-photo" src="app/static/Bild.png" width="1536" height="1024" '
     'alt="Supermarkt mit drei nebeneinanderliegenden Kassen, nummeriert von 1 bis 3.">'
     f'<div class="checkout-overlays">{image_cards}</div></figure>'
     f'<div class="checkout-extra">{cards["D"]}</div>',
@@ -352,7 +353,9 @@ if st.session_state.get("reveal") and choice is not None:
         st.caption("Beide Modelle werden an denselben Testfällen gemessen. Die Zeiträume stehen hier für zwei simulierte Trainingsmengen. Für echte Zeiträume wären auch saisonale Unterschiede und Prozessänderungen zu prüfen.")
     with st.expander("Welche Merkmale sind für das Modell hilfreich?"):
         st.write("Für jedes Merkmal werden im Testdatensatz die Werte vertauscht. Je stärker dadurch der mittlere Fehler steigt, desto wichtiger war das Merkmal für dieses Modell.")
-        st.bar_chart(importance.rename("Zusätzlicher Fehler in Sekunden"), horizontal=True, color="#000055")
+        if st.checkbox("Merkmalswichtigkeit anzeigen", key="reveal_importance"):
+            importance = feature_importance()
+            st.bar_chart(importance.rename("Zusätzlicher Fehler in Sekunden"), horizontal=True, color="#000055")
         st.caption("Permutation Importance auf simulierten Testdaten; keine Kausalwirkung und keine Aussage über einen realen Supermarkt.")
     with st.expander("Welche Eingaben verwendet diese Prognose?"):
         st.write("Alle nachstehenden Werte gehen gemeinsam in die Vorhersage ein. Die Merkmalswichtigkeit oben beschreibt den durchschnittlichen Nutzen im Testdatensatz; sie ist kein individueller Zeitbeitrag und kein Kausalnachweis.")
