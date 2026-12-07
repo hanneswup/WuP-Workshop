@@ -11,7 +11,9 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Im Workshop zuerst eine Kasse wählen und anschließend die Prognose aufdecken. In der Seitenleiste lassen sich die Warteschlangen verändern. Das Modell wird beim ersten Aufruf auf simulierten Daten trainiert; Testfehler und Merkmalswichtigkeit werden auf zurückgehaltenen Daten berechnet. Die Demo setzt voraus, dass auch zukünftige Störungen und Zahlarten bekannt sind; das ist in der Praxis nicht allgemein der Fall.
+Im Workshop zuerst eine Kasse anhand der Schlangenlänge und optional der Wagenfüllung wählen. Die Live-Anzeigen der Kassen A bis C liegen auf der Illustration `Bild.png`. Kasse D steht darunter. Anschließend die Prognose aufdecken. In der Seitenleiste lassen sich Eingaben zu Einkauf, Zahlung, Einpacken und Kassenablauf pro Schlange ändern. Anteile für künftige Ereignisse wie Barzahlungen oder Scanprobleme sind Schätzwerte.
+
+Beim ersten Aufruf trainiert die App zwei Modelle mit unterschiedlichen Mengen simulierter Beispiele („1 Tag“ und „1 Jahr“). Beide Modelle laufen auf denselben zurückgehaltenen Testfällen. Die App verwendet das mit mehr Beispielen trainierte Modell für die Prognose und berechnet seine Merkmalswichtigkeit auf den Testfällen.
 
 ## Streamlit Community Cloud
 
