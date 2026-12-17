@@ -1,4 +1,4 @@
-﻿from lernlabor import render_lab, show_algorithm
+﻿from lernlabor import render_lab, show_algorithm, show_time_trials
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -469,6 +469,7 @@ if st.session_state.get("reveal") and choice is not None:
         st.success("Ihre Wahl liegt auch nach der Modellprognose vorne.")
     else:
         st.info(f"Das Modell schätzt {lane_title(fastest)} gegenüber Ihrer Wahl um {fmt(predictions[choice] - predictions[fastest])} schneller ein.")
+    show_time_trials(scenario, model, choice, EXTRA_FEATURES, lane_title, fmt)
     with st.expander("Wartezeiten und Unsicherheit vergleichen"):
         st.bar_chart(predictions.rename("Prognose in Sekunden"), horizontal=True, color="#000055")
         forecast = pd.DataFrame({"Prognose": predictions.map(fmt), "Untergrenze": (predictions - interval).clip(lower=0).map(fmt), "Obergrenze": (predictions + interval).map(fmt)})

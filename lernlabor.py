@@ -178,6 +178,97 @@ def show_forest(ends, fmt):
     st.caption("Mehr Bäume können einzelne Ausreißer ausgleichen. Auch ein stabiler Mittelwert kann danebenliegen. Wie gut er ist, zeigen erst unbekannte Fälle.")
 
 
+# Each comparison starts from the same queue. Steps are examples, not fitted weights.
+def time_trials(row, model, extra):
+    limits = {
+        "Kunden": (1, 8, 1), "Artikel gesamt": (3, 160, 10),
+        "Barzahlungsanteil (%)": (0, 80, 10), "Erfahrung": (1, 5, 1),
+        "Stoßzeit": (0, 1, 1), "Wochentag": (0, 6, 1), "Uhrzeit": (8, 20, 1),
+        "Offene Kassen": (1, 8, 1), "SB-Kasse": (0, 1, 1),
+        "Aktionsartikel (%)": (0, 60, 10), "Altersprüfung (%)": (0, 30, 10),
+        "Neue Kasse öffnet": (0, 1, 1),
+    }
+    for fields in extra.values():
+        for key, (low, high, _, step) in fields.items():
+            limits[key] = (low, high, max(10, step) if key.endswith("(%)") else step)
+    limits["Beschädigte Artikel (%)"] = (0, 15, 5)
+    labels = {
+        "Kunden": "Personen vor Ihnen", "Erfahrung": "Erfahrung der Kassenkraft",
+        "Barzahlungsanteil (%)": "Barzahlungen", "Einpackzeit je Einkauf (Sek.)": "Einpackzeit je Einkauf",
+        "Bereits gescannte Artikel (%)": "Schon gescannt",
+        "Weg zur neu öffnenden Kasse (m)": "Weg zur neuen Kasse",
+    }
+    def describe(key, v):
+        if key in ("Stoßzeit", "Neue Kasse öffnet", "SB-Kasse"):
+            return "Ja" if v else "Nein"
+        if key == "Wochentag":
+            return ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][v]
+        if key == "Platz zum Einpacken":
+            return ["eng", "normal", "großzügig"][v-1]
+        unit = " %" if key.endswith("(%)") else " s" if key.endswith("(Sek.)") else " m" if key.endswith("(m)") else " Uhr" if key == "Uhrzeit" else ""
+        return f"{v}{unit}"
+    trials, details, inactive = [row.copy()], [], []
+    for key in row.index:
+        if key == "Erfahrung" and row["SB-Kasse"]:
+            inactive.append("Die Erfahrung der Kassenkraft entfällt an der SB-Kasse.")
+            continue
+        if key.endswith("(m)") and not row["Neue Kasse öffnet"]:
+            inactive.append("Der Weg zur neuen Kasse zählt erst, wenn eine weitere Kasse öffnet.")
+            continue
+        low, high, step = limits[key]
+        old = int(row[key])
+        new = old + step if old + step <= high else max(low, old - step)
+        trial = row.copy()
+        trial[key] = new
+        if key == "Neue Kasse öffnet" and not new and row["Weg zur neu öffnenden Kasse (m)"]:
+            inactive.append("Für den Einzelvergleich der Kassenöffnung setzen Sie den Weg in der Seitenleiste auf 0 m.")
+            continue
+        trials.append(trial)
+        label = labels.get(key, key.removesuffix(" (%)"))
+        details.append((label, f"{describe(key, old)} → {describe(key, new)}",
+                        not 3 <= trial["Artikel gesamt"] / trial["Kunden"] <= 20))
+    times = model.predict(pd.DataFrame(trials, columns=row.index))
+    results = [(label, change, value, value-times[0], outside)
+               for (label, change, outside), value in zip(details, times[1:])]
+    return times[0], sorted(results, key=lambda x: abs(x[3]), reverse=True), inactive
+
+
+def show_time_trials(scenario, model, choice, extra, lane_title, fmt):
+    st.markdown("#### Was macht die Wartezeit länger oder kürzer?")
+    lane = st.radio("Kasse für den Zeitvergleich", list(scenario.index), index=list(scenario.index).index(choice),
+                    format_func=lane_title, horizontal=True, key=f"learn_time_{choice}")
+    base, results, inactive = time_trials(scenario.loc[lane], model, extra)
+    st.write(f"**{lane_title(lane)} · {fmt(base)}** im aktuellen Beispiel. Jede Zeile beginnt wieder bei dieser Zeit und ändert genau eine Angabe.")
+    st.caption("Die stärksten Änderungen stehen oben. Grün bedeutet schneller, Orange langsamer. Die Balken zeigen die Größe des Unterschieds.")
+    peak = max(1, abs(results[0][3]))
+    def seconds(delta):
+        return "±0,0 s" if abs(delta) < .05 else f"{delta:+.1f} s".replace(".", ",")
+    for label, change, value, delta, outside in results[:6]:
+        color = "#176c57" if delta < -.05 else "#ae4818" if delta >= .05 else "#556174"
+        width = 100*abs(delta)/peak
+        st.markdown(f'<div style="display:grid;grid-template-columns:46% 29% 25%;align-items:center;padding:9px 0;border-bottom:1px solid #dfe5ec">'
+                    f'<div><b>{label}</b><br>{change}{" *" if outside else ""}</div>'
+                    f'<div style="background:#eff2f7;border-radius:6px;overflow:hidden"><div style="background:{color};height:12px;width:{width:.2f}%"></div></div>'
+                    f'<div style="text-align:right"><b style="color:{color}">{seconds(delta)}</b><br>{fmt(value)}</div></div>', unsafe_allow_html=True)
+    if any(entry[-1] for entry in results) or not 3 <= scenario.loc[lane,"Artikel gesamt"]/scenario.loc[lane,"Kunden"] <= 20:
+        st.caption("Mit * markierte Versuche liegen außerhalb der üblichen 3 bis 20 Artikel pro Person im Training. Solche Schätzungen sind besonders unsicher.")
+    with st.expander("Alle Variablen und Zeiten vergleichen"):
+        st.dataframe(pd.DataFrame([{"Variable": label, "Von → auf": change + (" *" if outside else ""),
+                                   "Neue Wartezeit": fmt(value), "Unterschied (s)": round(delta,1)}
+                                  for label, change, value, delta, outside in results]), hide_index=True, use_container_width=True)
+        for note in inactive:
+            st.caption(note)
+    with st.expander("Warum kosten diese Dinge Zeit?"):
+        st.markdown("""- **Personen** · Jede weitere Person packt ein und bezahlt. Im Vergleich bleibt die Gesamtzahl der Artikel gleich.
+- **Artikel** · Mehr Ware bedeutet meist mehr Scans. Bereits gescannte Ware spart Arbeit.
+- **Störungen** · In der Simulation kostet ein einzelnes Scanproblem 12 Sekunden, ein beschädigter Artikel 24 Sekunden und eine Zahlungsstörung 25 Sekunden.
+- **Bezahlung** · Eine Barzahlung dauert in der Simulation 9 Sekunden zusätzlich. Ein höherer Baranteil erhöht die Wahrscheinlichkeit solcher Fälle.
+- **SB-Kasse** · Eine Altersprüfung dauert im Beispiel 32 statt 18 Sekunden, weil eine Freigabe nötig ist.
+- **Uhrzeit und Wochentag** · Sie geben Hinweise auf Stoßzeiten. Bei diesem Vergleich bleibt die Einstellung für Stoßzeit gleich.""")
+        st.caption("Diese Zeiten stammen aus der Simulation. Der Wald kennt nur Beispiele und kann deshalb auch unerwartete Richtungen schätzen.")
+    st.caption("Die Unterschiede gelten für diese Schlange und die jeweils gezeigte Änderung. Sie lassen sich nicht addieren und sind keine festen Zeitaufschläge.")
+
+
 def show_factors(row, model, starts, changes, fmt, importance, lane):
     st.markdown("#### Welche Faktoren verschieben diese Prognose?")
     st.write("Im Wald gibt es keine festen Prozentgewichte. Wir verfolgen bei jeder Frage, um wie viele Sekunden sich der Mittelwert ändert. Diese Änderung schreiben wir dem abgefragten Merkmal zu und mitteln über alle Bäume.")
