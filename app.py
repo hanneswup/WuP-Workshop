@@ -52,6 +52,25 @@ hr {border-color:#d5daea}
   .checkout-overlays {position:static;gap:4px;padding:4px}
   .checkout-label,.checkout-count,.checkout-result {font-size:.8rem}
 }
+
+.live-store {container-type:inline-size;background:#efe2ca;border:1px solid #d5daea}
+.live-floor {display:flex;position:relative;aspect-ratio:3/2;overflow:hidden;background:center/cover url("app/static/markt.png")}
+.live-lane {position:absolute;width:30%;height:100%;top:0;left:5%}
+.live-lane:nth-child(2) {left:36%}
+.live-lane:nth-child(3) {left:66%}
+.live-belt {position:absolute;top:21%;height:6%;width:18cqw;left:6cqw;overflow:hidden}
+.live-goods {display:flex;justify-content:center;align-items:center;height:100%;gap:.35cqw}
+.live-goods i {background:#d85c34;width:2cqw;height:2.6cqw;border-radius:.4cqw;border-block:.5cqw solid #ffdb86;transform:rotate(-12deg)}
+.live-goods i:nth-child(even) {background:#68924b;border-color:#acc877;border-radius:50%}
+.live-goods i:nth-child(3n) {background:#80b0ca;border-color:white;transform:rotate(8deg)}
+.shopper {position:absolute;aspect-ratio:2/3;background:url("app/static/kunden.png") var(--x) var(--y)/300% 200% no-repeat;filter:drop-shadow(.3cqw .5cqw .25cqw #46352555);transition:opacity .4s,transform .6s,top .6s,left .6s,width .6s;animation:arrive .55s backwards}
+.shopper.away {opacity:0;transform:translateY(6cqw);animation:none}
+.shopper i {position:absolute;top:19%;left:58%;width:24%;height:3%;background:linear-gradient(to right,#287b72 var(--load),white var(--load));border:1px solid white;border-radius:4px}
+.live-store .checkout-overlays {position:static;padding:5px}
+@keyframes arrive {from {opacity:0;transform:translateY(4cqw)}}
+@keyframes scan {to {transform:translateX(-1.5cqw)}}
+.live-goods {animation:scan 2s ease-in-out infinite alternate}
+@media (prefers-reduced-motion:reduce) {.shopper,.live-goods {animation:none;transition:none}}
 </style>''', unsafe_allow_html=True)
 
 EXTRA_FEATURES = {
@@ -186,6 +205,31 @@ def fmt(seconds):
     seconds = max(0, int(round(seconds)))
     return f"{seconds // 60}:{seconds % 60:02d} min"
 
+
+def animated_lane(row, show_carts):
+    count = int(row["Kunden"])
+    load = int(row["Einkaufswagen-Füllstand (%)"])
+    gauge = f'<i style="--load:{load}%"></i>' if show_carts else ""
+    goods = "<i></i>" * min(10, (int(row["Artikel gesamt"]) + 15) // 16)
+    people = []
+    size = min(16, 23 - count * 1.65)
+    step = min(15, (46 - size * 1.5) / max(1, count - 1))
+    for i in range(8):
+        state = "" if i < count else " away"
+        sprite = (i + "ABC".index(row.name) * 2) % 6
+        offset = (1 if i % 2 else -1) * min(4, (count - 1) * .85)
+        people.append(
+            f'<div class="shopper{state}" style="top:{19.6 + i * step:.2f}cqw;'
+            f'left:{15 - size / 2 + offset:.2f}cqw;width:{size:.2f}cqw;'
+            f'--x:{sprite % 3 * 50}%;--y:{sprite // 3 * 100}%">{gauge}</div>'
+        )
+    return (
+        '<div class="live-lane" aria-hidden="true">'
+        f'<div class="live-belt"><div class="live-goods">{goods}</div></div>'
+        + "".join(people) + "</div>"
+    )
+
+
 def checkout_card(lane, row, show_carts, prediction, recommended):
     count = int(row["Kunden"])
     figures = '<span class="checkout-person"></span>' * count
@@ -206,7 +250,7 @@ def checkout_card(lane, row, show_carts, prediction, recommended):
     return (
         f'<div class="checkout-card{selected}"><div class="checkout-label">{label} {lane}</div>'
         f'<div class="checkout-scene" aria-hidden="true"><div class="checkout-queue">{figures}</div></div>'
-        f'<div class="checkout-count">{count} Personen vor Ihnen</div>{cart}{result}</div>'
+        f'<div class="checkout-count">{count} {"Person" if count == 1 else "Personen"} vor Ihnen</div>{cart}{result}</div>'
     )
 
 
@@ -273,6 +317,7 @@ scenario.index.name = "Kasse"
 st.divider()
 st.subheader("1 · Erst das Bauchgefühl")
 st.write("Ändern Sie die Schlangen in der Seitenleiste und wählen Sie eine Kasse. Die Bildschilder 1 bis 3 entsprechen den Kassen A bis C.")
+animated = st.toggle("Animierte Warteschlangen", value=True)
 show_carts = st.checkbox("Einkaufswagen-Füllstand anzeigen", key="choice_show_carts")
 revealed = st.session_state.get("reveal", False)
 predictions = {}
@@ -286,14 +331,20 @@ cards = {
     for lane, row in scenario.iterrows()
 }
 image_cards = "".join(cards[lane] for lane in ("A", "B", "C"))
-st.markdown(
-    '<figure class="checkout-image-scene">'
-    '<img class="checkout-photo" src="app/static/Bild.png" width="1536" height="1024" '
-    'alt="Supermarkt mit drei nebeneinanderliegenden Kassen, nummeriert von 1 bis 3.">'
-    f'<div class="checkout-overlays">{image_cards}</div></figure>'
-    f'<div class="checkout-extra">{cards["D"]}</div>',
-    unsafe_allow_html=True,
-)
+photo = '<img class="checkout-photo" src="app/static/Bild.png" width="1536" height="1024" alt="Supermarktkassen 1 bis 3">'
+if animated:
+    lanes = "".join(animated_lane(scenario.loc[lane], show_carts) for lane in "ABC")
+    scene = (
+        f'<div class="live-store">'
+        f'<div class="live-floor">{lanes}</div>'
+        f'<div class="checkout-overlays">{image_cards}</div></div>'
+    )
+else:
+    scene = (
+        f'<figure class="checkout-image-scene">{photo}'
+        f'<div class="checkout-overlays">{image_cards}</div></figure>'
+    )
+st.markdown(scene + f'<div class="checkout-extra">{cards["D"]}</div>', unsafe_allow_html=True)
 if opening:
     st.caption("Eine weitere Kasse öffnet. Die Prognose berücksichtigt mögliche Wechsel dorthin.")
 for col, lane in zip(st.columns(4), scenario.index):
