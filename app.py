@@ -1,4 +1,5 @@
-﻿import numpy as np
+﻿from lernlabor import render_lab
+import numpy as np
 import pandas as pd
 import streamlit as st
 from sklearn.ensemble import RandomForestRegressor
@@ -372,7 +373,7 @@ with st.sidebar:
     st.write("Passen Sie die vier Warteschlangen an. Die Zahlen beschreiben jeweils die gesamte Schlange vor Ihnen.")
     def reset_example():
         for key in list(st.session_state):
-            if key.startswith(("lane_", "choice", "reveal", "checkout_sound", "audio_", "voice_input_")):
+            if key.startswith(("lane_", "choice", "reveal", "checkout_sound", "audio_", "voice_input_", "learn_")):
                 del st.session_state[key]
 
     st.button("Beispiel zurücksetzen", use_container_width=True, on_click=reset_example)
@@ -460,7 +461,8 @@ if st.session_state.get("reveal") and choice is not None:
     for column in ("Stoßzeit", "SB-Kasse", "Neue Kasse öffnet"):
         display[column] = display[column].map({1: "Ja", 0: "Nein"})
     display["Wochentag"] = display["Wochentag"].map(dict(enumerate(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"])))
-    st.dataframe(display, use_container_width=True)
+    with st.expander("Alle Eingaben der vier Kassen vergleichen"):
+        st.dataframe(display, use_container_width=True)
     st.caption("Erfahrung: 1 = gering, 5 = hoch. Die Simulation fasst mehrere Prozessschritte zu einer Wartezeit zusammen.")
 
     st.subheader("3 · Das Modell macht eine Prognose")
@@ -480,29 +482,7 @@ if st.session_state.get("reveal") and choice is not None:
     st.caption("Prognosen sind Schätzungen, keine garantierten Wartezeiten. Bei Gleichstand der Personenzahl wird die erste Kasse gewählt.")
 
     st.divider()
-    st.subheader("4 · Wie lernt und prüft das Modell?")
-    a, b, c = st.columns(3)
-    a.markdown("**1. Beispiele sammeln**  \nSimulierte Schlangen mit bekannten Wartezeiten bilden die Datenbasis.")
-    b.markdown("**2. Muster lernen**  \nEin Random Forest lernt Zusammenhänge aus einem Teil der Beispiele.")
-    c.markdown("**3. Unbekannte Fälle prüfen**  \nEin zurückgehaltener Testdatensatz prüft das Modell und eine einfache Vergleichsregel.")
-    m1, m2 = st.columns(2)
-    m1.metric("Mittlerer Fehler · Modell", f"{learning.loc['1 Jahr', 'Mittlerer Fehler (Sek.)']:.0f} Sek.")
-    m2.metric("Mittlerer Fehler · Personen-Regel", f"{rule_error:.0f} Sek.")
-    st.caption("Mittlerer absoluter Fehler auf denselben simulierten Testfällen. Die Vergleichsregel schätzt die Zeit nur anhand der Personenzahl; beide Verfahren wurden ausschließlich mit Trainingsdaten angepasst.")
-    with st.expander("Was bringen Daten aus einem Jahr statt aus einem Tag?"):
-        st.dataframe(learning.round(1), use_container_width=True)
-        st.bar_chart(learning["Mittlerer Fehler (Sek.)"], color="#000055")
-        st.caption("Beide Modelle werden an denselben Testfällen gemessen. Die Zeiträume stehen hier für zwei simulierte Trainingsmengen. Für echte Zeiträume wären auch saisonale Unterschiede und Prozessänderungen zu prüfen.")
-    with st.expander("Welche Merkmale sind für das Modell hilfreich?"):
-        st.write("Für jedes Merkmal werden im Testdatensatz die Werte vertauscht. Je stärker dadurch der mittlere Fehler steigt, desto wichtiger war das Merkmal für dieses Modell.")
-        if st.checkbox("Merkmalswichtigkeit anzeigen", key="reveal_importance"):
-            importance = feature_importance()
-            st.bar_chart(importance.rename("Zusätzlicher Fehler in Sekunden"), horizontal=True, color="#000055")
-        st.caption("Permutation Importance auf simulierten Testdaten; keine Kausalwirkung und keine Aussage über einen realen Supermarkt.")
-    with st.expander("Welche Eingaben verwendet diese Prognose?"):
-        st.write("Alle nachstehenden Werte gehen gemeinsam in die Vorhersage ein. Die Merkmalswichtigkeit oben beschreibt den durchschnittlichen Nutzen im Testdatensatz; sie ist kein individueller Zeitbeitrag und kein Kausalnachweis.")
-        st.dataframe(display.loc[[choice]], use_container_width=True)
-        st.caption("Stoßzeit wird für das Szenario manuell gesetzt. Wochentag und Uhrzeit sind zusätzliche Merkmale; das Modell kann auch wenig hilfreiche Merkmale erhalten.")
+    render_lab(scenario, choice, model, learning, rule_error, create_data(), feature_importance, fmt, lane_title)
     with st.expander("Grenzen der Demo"):
         st.write("Die Formel simuliert erwartete Anteile wie Barzahlungen oder Scanprobleme als einzelne zufällige Ereignisse. An SB-Kassen setzt die Demo andere Scan- und Freigabezeiten an. Öffnet eine zusätzliche Kasse, wechseln einige Wartende mit einer entfernungsabhängigen Wahrscheinlichkeit. Die Einpackzeit und der Unterstützungsbedarf sind direkte Schätzwerte. Im Betrieb müsste geprüft werden, welche Angaben vor der Prognose verfügbar sind und wie gut das Modell mit echten Daten funktioniert.")
     st.divider()
