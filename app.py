@@ -60,8 +60,8 @@ hr {border-color:#d5daea}
 .live-lane:nth-child(2) {left:27%}
 .live-lane:nth-child(3) {left:52%}
 .live-lane:nth-child(4) {left:74%}
-.live-belt {position:absolute;top:23%;height:6%;width:14cqw;left:5cqw;overflow:hidden}
-.live-lane:last-child .live-belt {left:13cqw;top:27%;width:7cqw}
+.live-belt {position:absolute;top:20%;height:10%;width:17cqw;left:3.5cqw}
+.live-lane:last-child .live-belt {left:12cqw;top:24%;width:9cqw}
 .live-lane:last-child .live-goods {animation:none}
 .live-store .checkout-overlays {grid-template-columns:repeat(4,minmax(0,1fr))}
 .live-store .checkout-card {border-radius:0 0 8px 8px}
@@ -69,16 +69,17 @@ hr {border-color:#d5daea}
 .live-store .checkout-card.selected {outline:3px solid #287b72;background:#e6f6f1}
 .live-store .checkout-count {margin-top:2px}
 @media(max-width:600px){.live-store .checkout-overlays {grid-template-columns:repeat(2,minmax(0,1fr))}}
-.live-goods {display:flex;justify-content:center;align-items:center;height:100%;gap:.35cqw}
-.live-goods i {background:#d85c34;width:2cqw;height:2.6cqw;border-radius:.4cqw;border-block:.5cqw solid #ffdb86;transform:rotate(-12deg)}
-.live-goods i:nth-child(even) {background:#68924b;border-color:#acc877;border-radius:50%}
-.live-goods i:nth-child(3n) {background:#80b0ca;border-color:white;transform:rotate(8deg)}
+.live-goods {display:flex;justify-content:center;align-items:end;height:100%}
+.live-goods i {flex:0 0 4.65cqw;height:4.65cqw;background:url("app/static/artikel.png") var(--gx) var(--gy)/200% 200% no-repeat;filter:drop-shadow(0 .18cqw .15cqw #0007)}
+.live-goods i+i {margin-left:-.6cqw}
+.checkout-items {display:flex;align-items:baseline;gap:.35em;color:#000055;font-size:1rem;font-weight:600;line-height:1.15}
+.checkout-items strong {font-size:clamp(1.45rem,3.3cqw,2rem);font-variant-numeric:tabular-nums}
 .shopper {position:absolute;aspect-ratio:2/3;background:url("app/static/kunden.png") var(--x) var(--y)/300% 200% no-repeat;filter:drop-shadow(.3cqw .5cqw .25cqw #46352555);transition:opacity .4s,transform .6s,top .6s,left .6s,width .6s;animation:arrive .55s backwards}
 .shopper.away {opacity:0;transform:translateY(6cqw);animation:none}
 .shopper i {position:absolute;top:19%;left:58%;width:24%;height:3%;background:linear-gradient(to right,#287b72 var(--load),white var(--load));border:1px solid white;border-radius:4px}
 .live-store .checkout-overlays {position:static;padding:5px}
 @keyframes arrive {from {opacity:0;transform:translateY(4cqw)}}
-@keyframes scan {to {transform:translateX(-1.5cqw)}}
+@keyframes scan {to {transform:translateX(-.65cqw)}}
 .live-goods {animation:scan 2s ease-in-out infinite alternate}
 @media (prefers-reduced-motion:reduce) {.shopper,.live-goods {animation:none;transition:none}}
 </style>''', unsafe_allow_html=True)
@@ -220,7 +221,13 @@ def animated_lane(row, show_carts):
     count = int(row["Kunden"])
     load = int(row["Einkaufswagen-Füllstand (%)"])
     gauge = f'<i style="--load:{load}%"></i>' if show_carts else ""
-    goods = "<i></i>" * min(10, (int(row["Artikel gesamt"]) + 15) // 16)
+    total = int(row["Artikel gesamt"])
+    limit = 2 if row["SB-Kasse"] else 4
+    products = [(i + "ABCD".index(row.name)) % 4 for i in range(min(limit, 1 + (total - 1) // 14))]
+    goods = "".join(
+        f'<i style="--gx:{product % 2 * 100}%;--gy:{product // 2 * 100}%"></i>'
+        for product in products
+    )
     people = []
     size = min(12, 17 - count * 1.2)
     step = min(12, (34 - size * 1.5) / max(1, count - 1))
@@ -259,7 +266,7 @@ def checkout_card(lane, row, show_carts, prediction, recommended):
             result += '<div class="checkout-result">Modell-Empfehlung</div>'
     return (
         f'<div class="checkout-card{selected}"><div class="checkout-label">{label}</div>'
-        f'<div class="checkout-count">{int(row["Artikel gesamt"])} Artikel</div>'
+        f'<div class="checkout-items"><strong>{int(row["Artikel gesamt"])}</strong> Artikel</div>'
         f'<div class="checkout-count">{count} {"Person" if count == 1 else "Personen"} vor Ihnen</div>{cart}{result}</div>'
     )
 
