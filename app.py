@@ -287,15 +287,48 @@ defaults = {
     "C": (3, 48, 40, 2, 20, 10, 80),
     "D": (6, 24, 10, 5, 5, 0, 25),
 }
+
+
+def announce(index):
+    if st.session_state.get("checkout_sound") and st.session_state.get("audio_mode") == "Interaktiv":
+        st.session_state.audio_clip = index
+        st.session_state.audio_sequence = st.session_state.get("audio_sequence", 0) + 1
+
+
+def choose_lane(lane):
+    st.session_state.choice = lane
+    if lane == "D":
+        announce(0)
+
+
+def opening_changed():
+    if st.session_state.lane_opening:
+        announce(3)
+
+
+def clear_clip():
+    st.session_state.pop("audio_clip", None)
+
+
 sound, player = st.columns([1, 2])
 with sound:
-    play_sound = st.toggle("Kassenton", key="checkout_sound", help="Spielt Kassengeräusche auf Wunsch mit drei deutschen Marktdurchsagen ab.")
+    play_sound = st.toggle("Kassenton", key="checkout_sound", on_change=clear_clip)
+    if play_sound:
+        mode = st.selectbox("Durchsagen", ["Interaktiv", "Regelmäßig", "Aus"],
+                            key="audio_mode", on_change=clear_clip)
 if play_sound:
-    with sound:
-        announcements = st.checkbox("Mit Durchsagen", value=True)
     with player:
-        track = "markt-durchsagen.wav" if announcements else "kassenton.wav"
+        track = "markt-durchsagen.wav" if mode == "Regelmäßig" else "kassenton.wav"
         st.audio(f"static/{track}", format="audio/wav", loop=True, autoplay=True)
+    if mode == "Interaktiv":
+        st.caption("Wählen Sie die SB-Kasse oder öffnen Sie eine weitere Kasse für eine automatische Ansage. Hier können Sie Durchsagen auch direkt starten.")
+        topics = ["SB-Kasse", "Backabteilung", "Pfandbon", "Kassenöffnung"]
+        for i, col in enumerate(st.columns(4)):
+            col.button(topics[i], key=f"audio_play_{i}", on_click=announce, args=(i,), use_container_width=True)
+        if "audio_clip" in st.session_state:
+            clip = st.session_state.audio_clip
+            with st.container(key=f"announcement_{st.session_state.audio_sequence}"):
+                st.audio(f"static/ansage-{clip}.wav", format="audio/wav", autoplay=True)
 scene_area = st.container()
 st.markdown("#### Warteschlangen anpassen")
 quick = {}
@@ -314,7 +347,7 @@ with st.sidebar:
     st.write("Passen Sie die vier Warteschlangen an. Die Zahlen beschreiben jeweils die gesamte Schlange vor Ihnen.")
     def reset_example():
         for key in list(st.session_state):
-            if key.startswith(("lane_", "choice", "reveal", "checkout_sound")):
+            if key.startswith(("lane_", "choice", "reveal", "checkout_sound", "audio_")):
                 del st.session_state[key]
 
     st.button("Beispiel zurücksetzen", use_container_width=True, on_click=reset_example)
@@ -323,7 +356,7 @@ with st.sidebar:
     hour = st.slider("Uhrzeit", 8, 20, 17, format="%d Uhr", key="lane_hour")
     peak = st.checkbox("Stoßzeit", value=(16 <= hour <= 19 or weekday == 5), key="lane_peak", help="Manuelle Einschätzung für das aktuelle Szenario.")
     open_lanes = st.slider("Geöffnete Kassen", 1, 8, 4, key="lane_open")
-    opening = st.checkbox("Eine zusätzliche Kasse öffnet", key="lane_opening")
+    opening = st.checkbox("Eine zusätzliche Kasse öffnet", key="lane_opening", on_change=opening_changed)
     rows = []
     for lane, values in defaults.items():
         with st.expander(lane_title(lane)):
@@ -383,7 +416,7 @@ with scene_area:
             ("✓ " if choice == lane else "") + lane_title(lane),
             key=f"choose_{lane}", use_container_width=True,
             type="primary" if choice == lane else "secondary",
-            on_click=st.session_state.update, kwargs={"choice": lane},
+            on_click=choose_lane, args=(lane,),
         )
     st.button(
         "Prognose ausblenden" if revealed else "Prognose aufdecken",
