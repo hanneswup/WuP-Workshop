@@ -51,16 +51,77 @@ def experiment(data, count, trees, features):
     return mean_absolute_error(test[target], forest.predict(test[list(features)]))
 
 
+
+def show_algorithm(scenario, lane_title):
+    st.subheader("2 · Was ist ein Algorithmus?")
+    st.write("Ein Algorithmus ist eine genaue Anleitung. Sie legt Schritt für Schritt fest, wie aus Informationen ein Ergebnis wird.")
+    st.markdown("""<style>
+    .algo-flow{display:flex;align-items:center;gap:6px;color:#12174c;text-align:center;margin:10px 0}
+    .algo-flow>div{flex:1;min-width:0;background:#f0f3fa;padding:14px 4px;border-radius:10px;overflow-wrap:anywhere}
+    .algo-flow strong{display:block;font-size:1.13rem;line-height:1.3}
+    .algo-flow small{display:block;font-size:.86rem;color:#495775}
+    .algo-flow .win,.algo-win{background:#def4ec;color:#095c50}
+    .algo-flow .pic{font-size:2rem;line-height:1.4}
+    .algo-lanes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+    .algo-lanes>div{padding:10px;border:1px solid #d2dbe7;border-radius:9px}
+    .algo-lanes .win{border:2px solid #117264;background:#e5f6ef;color:#095c50}
+    .algo-meter{background:#dce4ef;border-radius:6px;overflow:hidden;margin:7px 0}
+    .algo-meter div{height:10px;background:#627eb8;border-radius:6px}
+    .win .algo-meter div{background:#117264}
+    .algo-win{text-align:center;border-radius:9px;padding:12px;font-size:1.15rem}
+    .algo-root{margin:auto;max-width:440px;text-align:center;border-radius:10px;background:#101951;color:white;padding:13px}
+    .algo-fork{margin:auto;width:50%;height:22px;border:2px solid #8294ae;border-bottom:none;border-radius:8px 8px 0 0}
+    @media(max-width:600px){.algo-lanes{grid-template-columns:repeat(2,1fr)}.algo-flow strong{font-size:.87rem}.algo-flow small{font-size:.76rem}}
+    </style>""", unsafe_allow_html=True)
+    rule = st.radio("Welche Regel soll gelten?", ["Wenigste Personen", "Wenigste Artikel"], horizontal=True, key="learn_rule")
+    people = rule == "Wenigste Personen"
+    field, unit = ("Kunden", "Personen") if people else ("Artikel gesamt", "Artikel")
+    values = scenario[field].astype(int)
+    winner = values.idxmin()
+    st.markdown(f'<div class="algo-flow"><div><span class="pic">{"👥" if people else "🛒"}</span><strong>1. Zählen</strong><small>{unit} je Kasse</small></div>→'
+                f'<div><span class="pic">🔎</span><strong>2. Vergleichen</strong><small>Kleinste Zahl suchen</small></div>→'
+                f'<div class="win"><span class="pic">✓</span><strong>3. Auswählen</strong><small>{lane_title(winner)}</small></div></div>', unsafe_allow_html=True)
+    boxes = []
+    for lane, amount in values.items():
+        name = "Person" if people and amount == 1 else unit
+        boxes.append(f'<div class="{"win" if lane == winner else ""}"><b>{lane_title(lane)}</b>'
+                     f'<div class="algo-meter"><div style="width:{100*amount/values.max():.2f}%"></div></div>'
+                     f'{amount} {name} {"✓" if lane == winner else ""}</div>')
+    st.markdown('<div class="algo-lanes">' + "".join(boxes) + '</div>', unsafe_allow_html=True)
+    if (values == values.min()).sum() > 1:
+        st.caption("Bei Gleichstand wählen wir die erste passende Kasse von links.")
+    a, b = scenario["Kunden"].idxmin(), scenario["Artikel gesamt"].idxmin()
+    if a != b:
+        st.write(f"**Wechseln Sie die Regel.** Bei {lane_title(a)} stehen die wenigsten Personen. Bei {lane_title(b)} sind es die wenigsten Artikel. Welche Schlange ist wohl schneller?")
+    else:
+        st.write(f"Beide Regeln wählen **{lane_title(a)}**. Erhöhen Sie oben die Artikelzahl dieser Kasse und vergleichen Sie erneut.")
+    st.info("Eine Person mit vollem Wagen kann länger brauchen als zwei mit je einem Brot. Wie können wir beides berücksichtigen?")
+    st.markdown("#### Wie lernt ein Computer eine Regel?")
+    st.markdown('<div class="algo-flow"><div><span class="pic">🧾</span><strong>Beispiele</strong><small>Was lag im Wagen? Wie lange dauerte es?</small></div>→'
+                '<div><span class="pic">🌱</span><strong>Lernen</strong><small>Welche Fragen trennen kurze und lange Wartezeiten?</small></div>→'
+                '<div class="win"><span class="pic">⏱</span><strong>Schätzen</strong><small>Wie lange dauert es heute?</small></div></div>', unsafe_allow_html=True)
+    st.write("Beim ersten Spiel haben wir die Regel vorgegeben. Beim maschinellen Lernen findet der Computer Regeln in Beispielen. In dieser Demo sind die Einkäufe und Wartezeiten simuliert.")
+
+
 def show_tree(paths, starts, ends, fmt, lane):
-    st.markdown("#### Spielen Sie einen Entscheidungsbaum")
-    st.write("Ein Baum sortiert frühere Einkäufe mit Ja-Nein-Fragen. Beim Training probiert er verschiedene Grenzwerte. Er wählt die Aufteilung, bei der die Wartezeiten innerhalb der beiden Gruppen möglichst wenig um ihren jeweiligen Mittelwert streuen.")
+    st.markdown("#### Ein Baum stellt Ja-Nein-Fragen")
+    st.write("Stellen Sie sich vor, Sie sortieren alte Kassenbons in zwei Stapel. Jede Frage teilt einen Stapel weiter. Am Ende nehmen wir die durchschnittliche Wartezeit der passenden Beispiele.")
     i = st.slider("Welchen Baum möchten Sie ausprobieren?", 1, len(paths), 1, key="learn_tree") - 1
     steps = paths[i]
     n = st.slider("Frage auf dem Weg zur Prognose", 1, len(steps), 1, key=f"learn_step_{lane}_{i}") - 1
     name, value, limit, left, before, after, cases, branches = steps[n]
     st.progress((n + 1) / len(steps), text=f"Frage {n+1} von {len(steps)} · bisherige Schätzung {fmt(before)}")
-    st.info(f"**{name} ≤ {limit:g}?**  \nDer Wert Ihrer Schlange liegt bei **{value:g}**.")
-    st.caption("Bei Ja-Nein-Merkmalen bedeutet 1 Ja und 0 Nein. Die Wochentage zählen ab Montag mit 0.")
+    if name in ("SB-Kasse", "Stoßzeit", "Neue Kasse öffnet"):
+        question = {"SB-Kasse": "Ist es eine bediente Kasse?", "Stoßzeit": "Ist es außerhalb der Stoßzeit?", "Neue Kasse öffnet": "Bleiben wir ohne zusätzliche Kasse?"}[name]
+        observed = f"{name} · {'Ja' if value else 'Nein'}"
+    else:
+        question = {"Artikel gesamt": f"Sind es höchstens {int(limit)} Artikel?",
+                    "Kunden": f"Warten höchstens {int(limit)} Personen?"}.get(name, f"{name} · höchstens {int(limit)}?")
+        observed = f"Ihre Kasse · {value:g}"
+    st.markdown(f'<div class="algo-root"><b>{question}</b><br>{observed}</div>'
+                '<div style="margin:auto;width:2px;height:14px;background:#8294ae"></div>'
+                '<div class="algo-fork"></div>'
+                '<div style="display:flex;justify-content:space-around"><b>Ja</b><b>Nein</b></div>', unsafe_allow_html=True)
     answer = st.radio("Welchen Weg nimmt der Baum?", ["Ja", "Nein"], index=None, horizontal=True,
                       key=f"learn_answer_{lane}_{i}_{n}_{value}_{limit}")
     if answer is not None:
@@ -80,6 +141,10 @@ def show_tree(paths, starts, ends, fmt, lane):
         feedback(f"{'Richtig!' if correct else 'Noch einmal nachsehen.'} {value:g} {'≤' if left else '>'} {limit:g}. "
                  f"Im gewählten Zweig bleiben {cases} Trainingsbeispiele einschließlich Wiederholungen. "
                  f"Ihr Mittelwert ergibt {fmt(after)} ({after-before:+.1f} Sek.).")
+    st.markdown(f'<div class="algo-win">Nach {len(steps)} Fragen schätzt Baum {i+1} <b>{fmt(ends[i])}</b>.</div>', unsafe_allow_html=True)
+    with st.expander("Wie wählt der Baum seine Fragen?"):
+        st.write("Beim Lernen probiert der Baum viele Fragen aus. Er bevorzugt die Frage, nach der sich die Wartezeiten innerhalb der beiden Gruppen am stärksten ähneln. Dazu vergleicht er die Summe der quadrierten Abweichungen vom jeweiligen Gruppenmittel.")
+        st.caption("Die Antworten im Spiel ändern den trainierten Baum nicht. Für Wochentage steht 0 für Montag und 6 für Sonntag.")
     with st.expander("Den gesamten Entscheidungsweg aufdecken"):
         st.dataframe(pd.DataFrame([{
             "Frage": f"{f} ≤ {t:g}?", "Wert": f"{v:g}", "Antwort": "Ja" if l else "Nein",
@@ -90,25 +155,26 @@ def show_tree(paths, starts, ends, fmt, lane):
 
 def show_forest(ends, fmt):
     st.markdown("#### Wie wird aus vielen Bäumen eine Zeit?")
-    st.write("Jeder Baum zieht zufällig Trainingsbeispiele mit Zurücklegen. Einige Beispiele kommen mehrfach vor, andere fehlen. Dadurch lernen die Bäume unterschiedliche Fragen. Jeder Baum liefert eine Zeit und zählt beim Mitteln gleich viel.")
+    st.write("Viele Entscheidungsbäume bilden zusammen einen **Random Forest**. Jeder Baum lernt mit einer etwas anderen, zufällig gezogenen Auswahl von Beispielen. Alle schätzen die Zeit für dieselbe Kasse.")
     k = st.select_slider("Wie viele Bäume dürfen mitrechnen?", [1, 2, 3, 5, 10, 25, 50, 100], value=3, key="learn_votes")
     votes = ends[:k]
-    one, two, three = st.columns(3)
-    one.metric("Baum 1", fmt(ends[0]))
-    two.metric(f"Mittel aus {k}", fmt(votes.mean()))
-    three.metric("App · alle 100", fmt(ends.mean()))
-    if k <= 5:
-        st.write(f"({' + '.join(f'{v:.1f}' for v in votes)}) ÷ {k} ≈ **{votes.mean():.1f} Sekunden**")
-    else:
-        st.write(f"{votes.sum():.1f} Sekunden ÷ {k} ≈ **{votes.mean():.1f} Sekunden**")
-    if k > 1:
-        history = pd.DataFrame({
-            "Einzelner Baum": votes,
-            "Bisheriger Mittelwert": np.cumsum(votes)/np.arange(1, k+1),
-        }, index=pd.RangeIndex(1, k+1, name="Baum"))
-        st.line_chart(history, height=225)
-    else:
-        st.info("Mit einem Baum entscheidet eine einzige Schätzung. Ziehen Sie den Regler nach rechts und beobachten Sie den Mittelwert.")
+    trees = "".join(f'<div><span class="pic">🌳</span><small>Baum {i+1}</small><strong>{fmt(v)}</strong></div>' for i, v in enumerate(votes[:3]))
+    if k > 3:
+        trees += f'<div><strong>+ {k-3}</strong><small>weitere Bäume</small></div>'
+    st.markdown(f'<div class="algo-flow">{trees}</div><div style="text-align:center">↓</div>'
+                f'<div class="algo-win">Durchschnitt aus {k} {"Baum" if k == 1 else "Bäumen"} · <b>{fmt(votes.mean())}</b></div>', unsafe_allow_html=True)
+    st.write(f"Jeder Baum zählt gleich viel. Die App verwendet alle 100 Bäume und kommt auf **{fmt(ends.mean())}**.")
+    with st.expander("Rechnung und Verlauf ansehen"):
+        total = " + ".join(f"{v:.1f}" for v in votes) if k <= 5 else f"{votes.sum():.1f}"
+        st.write(f"({total}) ÷ {k} ≈ **{votes.mean():.1f} Sekunden**")
+        if k > 1:
+            history = pd.DataFrame({
+                "Einzelner Baum": votes,
+                "Bisheriger Mittelwert": np.cumsum(votes)/np.arange(1, k+1),
+            }, index=pd.RangeIndex(1, k+1, name="Baum"))
+            st.line_chart(history, height=225)
+        else:
+            st.info("Mit einem Baum entscheidet eine einzige Schätzung. Ziehen Sie den Regler nach rechts und beobachten Sie den Mittelwert.")
     st.caption("Mehr Bäume können einzelne Ausreißer ausgleichen. Auch ein stabiler Mittelwert kann danebenliegen. Wie gut er ist, zeigen erst unbekannte Fälle.")
 
 
@@ -186,13 +252,14 @@ def show_training(data, learning, rule_error, features):
 
 
 def render_lab(scenario, choice, model, learning, rule_error, data, importance, fmt, lane_title):
-    st.subheader("4 · Wie kommt der Random Forest auf diese Zeit?")
+    st.subheader("3 · Vom einzelnen Baum zum Random Forest")
+    st.write("Probieren Sie zuerst einen Baum aus. Wechseln Sie dann zu „Viele Bäume“, um die Schätzungen zu verbinden.")
     lane = st.radio("Kasse untersuchen", list(scenario.index), index=list(scenario.index).index(choice),
                     format_func=lane_title, horizontal=True, key=f"learn_lane_{choice}")
     row = scenario.loc[lane]
     paths, starts, ends, changes = explain(model, row)
     st.write(f"**{lane_title(lane)}** · {int(row['Kunden'])} Personen · {int(row['Artikel gesamt'])} Artikel · **{fmt(ends.mean())}** geschätzte Wartezeit")
-    sections = ["1 · Baum spielen", "2 · Wald bilden", "3 · Faktoren testen", "4 · Modell trainieren"]
+    sections = ["1 · Ein Baum", "2 · Viele Bäume", "3 · Was zählt?", "4 · Selbst trainieren"]
     section = st.radio("Experiment", sections, horizontal=True, label_visibility="collapsed", key="learn_section")
     if section == sections[0]:
         show_tree(paths, starts, ends, fmt, lane)

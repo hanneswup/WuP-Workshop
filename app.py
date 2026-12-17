@@ -1,4 +1,4 @@
-﻿from lernlabor import render_lab
+﻿from lernlabor import render_lab, show_algorithm
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -455,17 +455,11 @@ with st.expander("Originalbild mit drei Kassen"):
 
 if st.session_state.get("reveal") and choice is not None:
     st.divider()
-    st.subheader("2 · Was steckt hinter der Wartezeit?")
-    st.write("Die Anzahl der Personen ist nur ein Teil des Bildes. Artikel, erwartete Zahlarten, Erfahrung und Rahmenbedingungen liefern zusätzliche Hinweise.")
-    display = scenario.copy()
-    for column in ("Stoßzeit", "SB-Kasse", "Neue Kasse öffnet"):
-        display[column] = display[column].map({1: "Ja", 0: "Nein"})
-    display["Wochentag"] = display["Wochentag"].map(dict(enumerate(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"])))
-    with st.expander("Alle Eingaben der vier Kassen vergleichen"):
-        st.dataframe(display, use_container_width=True)
-    st.caption("Erfahrung: 1 = gering, 5 = hoch. Die Simulation fasst mehrere Prozessschritte zu einer Wartezeit zusammen.")
-
-    st.subheader("3 · Das Modell macht eine Prognose")
+    show_algorithm(scenario, lane_title)
+    st.divider()
+    render_lab(scenario, choice, model, learning, rule_error, create_data(), feature_importance, fmt, lane_title)
+    st.divider()
+    st.subheader("4 · Welche Kasse empfiehlt der Wald?")
     shortest = scenario["Kunden"].idxmin()
     c1, c2, c3 = st.columns(3)
     c1.metric("Ihre Wahl", lane_title(choice), fmt(predictions[choice]))
@@ -475,14 +469,21 @@ if st.session_state.get("reveal") and choice is not None:
         st.success("Ihre Wahl liegt auch nach der Modellprognose vorne.")
     else:
         st.info(f"Das Modell schätzt {lane_title(fastest)} gegenüber Ihrer Wahl um {fmt(predictions[choice] - predictions[fastest])} schneller ein.")
-    st.bar_chart(predictions.rename("Prognose in Sekunden"), horizontal=True, color="#000055")
-    forecast = pd.DataFrame({"Prognose": predictions.map(fmt), "Untergrenze": (predictions - interval).clip(lower=0).map(fmt), "Obergrenze": (predictions + interval).map(fmt)})
-    st.dataframe(forecast, use_container_width=True)
-    st.caption(f"90%-Prognoseintervall aus separaten Kalibrierdaten; auf simulierten Testfällen liegen {coverage:.0%} der tatsächlichen Zeiten darin. Keine Garantie für einzelne Fälle.")
-    st.caption("Prognosen sind Schätzungen, keine garantierten Wartezeiten. Bei Gleichstand der Personenzahl wird die erste Kasse gewählt.")
+    with st.expander("Wartezeiten und Unsicherheit vergleichen"):
+        st.bar_chart(predictions.rename("Prognose in Sekunden"), horizontal=True, color="#000055")
+        forecast = pd.DataFrame({"Prognose": predictions.map(fmt), "Untergrenze": (predictions - interval).clip(lower=0).map(fmt), "Obergrenze": (predictions + interval).map(fmt)})
+        st.dataframe(forecast, use_container_width=True)
+        st.caption(f"90%-Prognoseintervall aus separaten Kalibrierdaten; auf simulierten Testfällen liegen {coverage:.0%} der tatsächlichen Zeiten darin. Keine Garantie für einzelne Fälle.")
+        st.caption("Prognosen sind Schätzungen, keine garantierten Wartezeiten. Bei Gleichstand der Personenzahl wird die erste Kasse gewählt.")
 
-    st.divider()
-    render_lab(scenario, choice, model, learning, rule_error, create_data(), feature_importance, fmt, lane_title)
+    display = scenario.copy()
+    for column in ("Stoßzeit", "SB-Kasse", "Neue Kasse öffnet"):
+        display[column] = display[column].map({1: "Ja", 0: "Nein"})
+    display["Wochentag"] = display["Wochentag"].map(dict(enumerate(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"])))
+    with st.expander("Alle Eingaben der vier Kassen vergleichen"):
+        st.dataframe(display, use_container_width=True)
+        st.caption("Erfahrung: 1 = gering, 5 = hoch. Die Simulation fasst mehrere Prozessschritte zu einer Wartezeit zusammen.")
+
     with st.expander("Grenzen der Demo"):
         st.write("Die Formel simuliert erwartete Anteile wie Barzahlungen oder Scanprobleme als einzelne zufällige Ereignisse. An SB-Kassen setzt die Demo andere Scan- und Freigabezeiten an. Öffnet eine zusätzliche Kasse, wechseln einige Wartende mit einer entfernungsabhängigen Wahrscheinlichkeit. Die Einpackzeit und der Unterstützungsbedarf sind direkte Schätzwerte. Im Betrieb müsste geprüft werden, welche Angaben vor der Prognose verfügbar sind und wie gut das Modell mit echten Daten funktioniert.")
     st.divider()
