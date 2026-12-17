@@ -278,7 +278,8 @@ st.caption("Wählen Sie eine Kasse und decken Sie die Prognose auf. Alle Werte s
 
 
 def lane_title(lane):
-    return "SB-Kasse D" if lane == "D" else f"Kasse {lane}"
+    number = "ABCD".index(lane) + 1
+    return "SB-Kasse 4 · D" if lane == "D" else f"Kasse {number} · {lane}"
 
 
 defaults = {
@@ -321,10 +322,14 @@ if play_sound:
         track = "markt-durchsagen.wav" if mode == "Regelmäßig" else "kassenton.wav"
         st.audio(f"static/{track}", format="audio/wav", loop=True, autoplay=True)
     if mode == "Interaktiv":
-        st.caption("Wählen Sie die SB-Kasse oder öffnen Sie eine weitere Kasse für eine automatische Ansage. Hier können Sie Durchsagen auch direkt starten.")
-        topics = ["SB-Kasse", "Backabteilung", "Pfandbon", "Kassenöffnung"]
-        for i, col in enumerate(st.columns(4)):
-            col.button(topics[i], key=f"audio_play_{i}", on_click=announce, args=(i,), use_container_width=True)
+        st.markdown("**Kassenöffnung ansagen**")
+        for number, (lane, col) in enumerate(zip(defaults, st.columns(4)), start=1):
+            col.button(lane_title(lane), key=f"audio_open_{number}", on_click=announce,
+                       args=(f"kasse-{number}",), use_container_width=True)
+        with st.expander("Weitere Durchsagen"):
+            topics = ["SB-Hinweis", "Backabteilung", "Pfandbon", "Weitere Kasse"]
+            for i, col in enumerate(st.columns(4)):
+                col.button(topics[i], key=f"audio_play_{i}", on_click=announce, args=(i,), use_container_width=True)
         if "audio_clip" in st.session_state:
             clip = st.session_state.audio_clip
             with st.container(key=f"announcement_{st.session_state.audio_sequence}"):
@@ -447,7 +452,7 @@ if st.session_state.get("reveal") and choice is not None:
     if choice == fastest:
         st.success("Ihre Wahl liegt auch nach der Modellprognose vorne.")
     else:
-        st.info(f"Das Modell schätzt Kasse {fastest} gegenüber Ihrer Wahl um {fmt(predictions[choice] - predictions[fastest])} schneller ein.")
+        st.info(f"Das Modell schätzt {lane_title(fastest)} gegenüber Ihrer Wahl um {fmt(predictions[choice] - predictions[fastest])} schneller ein.")
     st.bar_chart(predictions.rename("Prognose in Sekunden"), horizontal=True, color="#000055")
     forecast = pd.DataFrame({"Prognose": predictions.map(fmt), "Untergrenze": (predictions - interval).clip(lower=0).map(fmt), "Obergrenze": (predictions + interval).map(fmt)})
     st.dataframe(forecast, use_container_width=True)
