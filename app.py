@@ -289,10 +289,13 @@ defaults = {
 }
 sound, player = st.columns([1, 2])
 with sound:
-    play_sound = st.toggle("Kassenton", key="checkout_sound", help="Spielt Scannerpiepen und leise Hintergrundgeräusche in einer Schleife ab.")
+    play_sound = st.toggle("Kassenton", key="checkout_sound", help="Spielt Kassengeräusche auf Wunsch mit drei deutschen Marktdurchsagen ab.")
 if play_sound:
+    with sound:
+        announcements = st.checkbox("Mit Durchsagen", value=True)
     with player:
-        st.audio("static/kassenton.wav", format="audio/wav", loop=True, autoplay=True)
+        track = "markt-durchsagen.wav" if announcements else "kassenton.wav"
+        st.audio(f"static/{track}", format="audio/wav", loop=True, autoplay=True)
 scene_area = st.container()
 st.markdown("#### Warteschlangen anpassen")
 quick = {}
