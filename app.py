@@ -54,11 +54,21 @@ hr {border-color:#d5daea}
 }
 
 .live-store {container-type:inline-size;background:#efe2ca;border:1px solid #d5daea}
-.live-floor {display:flex;position:relative;aspect-ratio:3/2;overflow:hidden;background:center/cover url("app/static/markt.png")}
-.live-lane {position:absolute;width:30%;height:100%;top:0;left:5%}
-.live-lane:nth-child(2) {left:36%}
-.live-lane:nth-child(3) {left:66%}
-.live-belt {position:absolute;top:21%;height:6%;width:18cqw;left:6cqw;overflow:hidden}
+[data-testid="stMainBlockContainer"] {max-width:1050px}
+.live-floor {position:relative;aspect-ratio:2;overflow:hidden;background:center/cover url("app/static/markt-sb.png")}
+.live-lane {position:absolute;width:24%;height:100%;top:0;left:3%}
+.live-lane:nth-child(2) {left:27%}
+.live-lane:nth-child(3) {left:52%}
+.live-lane:nth-child(4) {left:74%}
+.live-belt {position:absolute;top:23%;height:6%;width:14cqw;left:5cqw;overflow:hidden}
+.live-lane:last-child .live-belt {left:13cqw;top:27%;width:7cqw}
+.live-lane:last-child .live-goods {animation:none}
+.live-store .checkout-overlays {grid-template-columns:repeat(4,minmax(0,1fr))}
+.live-store .checkout-card {border-radius:0 0 8px 8px}
+.live-store .checkout-card:last-child {border-color:#087562}
+.live-store .checkout-card.selected {outline:3px solid #287b72;background:#e6f6f1}
+.live-store .checkout-count {margin-top:2px}
+@media(max-width:600px){.live-store .checkout-overlays {grid-template-columns:repeat(2,minmax(0,1fr))}}
 .live-goods {display:flex;justify-content:center;align-items:center;height:100%;gap:.35cqw}
 .live-goods i {background:#d85c34;width:2cqw;height:2.6cqw;border-radius:.4cqw;border-block:.5cqw solid #ffdb86;transform:rotate(-12deg)}
 .live-goods i:nth-child(even) {background:#68924b;border-color:#acc877;border-radius:50%}
@@ -212,15 +222,15 @@ def animated_lane(row, show_carts):
     gauge = f'<i style="--load:{load}%"></i>' if show_carts else ""
     goods = "<i></i>" * min(10, (int(row["Artikel gesamt"]) + 15) // 16)
     people = []
-    size = min(16, 23 - count * 1.65)
-    step = min(15, (46 - size * 1.5) / max(1, count - 1))
+    size = min(12, 17 - count * 1.2)
+    step = min(12, (34 - size * 1.5) / max(1, count - 1))
     for i in range(8):
         state = "" if i < count else " away"
-        sprite = (i + "ABC".index(row.name) * 2) % 6
-        offset = (1 if i % 2 else -1) * min(4, (count - 1) * .85)
+        sprite = (i + (0, 2, 4, 1)["ABCD".index(row.name)]) % 6
+        offset = (1 if i % 2 else -1) * min(3, (count - 1) * .68)
         people.append(
-            f'<div class="shopper{state}" style="top:{19.6 + i * step:.2f}cqw;'
-            f'left:{15 - size / 2 + offset:.2f}cqw;width:{size:.2f}cqw;'
+            f'<div class="shopper{state}" style="top:{15.4 + i * step:.2f}cqw;'
+            f'left:{12 - size / 2 + offset:.2f}cqw;width:{size:.2f}cqw;'
             f'--x:{sprite % 3 * 50}%;--y:{sprite // 3 * 100}%">{gauge}</div>'
         )
     return (
@@ -232,9 +242,9 @@ def animated_lane(row, show_carts):
 
 def checkout_card(lane, row, show_carts, prediction, recommended):
     count = int(row["Kunden"])
-    figures = '<span class="checkout-person"></span>' * count
+
     selected = " selected" if st.session_state.get("choice") == lane else ""
-    label = "SB-Kasse" if row["SB-Kasse"] else "Kasse"
+    label = lane_title(lane)
     cart = ""
     if show_carts:
         fill = int(row["Einkaufswagen-Füllstand (%)"])
@@ -248,8 +258,8 @@ def checkout_card(lane, row, show_carts, prediction, recommended):
         if recommended:
             result += '<div class="checkout-result">Modell-Empfehlung</div>'
     return (
-        f'<div class="checkout-card{selected}"><div class="checkout-label">{label} {lane}</div>'
-        f'<div class="checkout-scene" aria-hidden="true"><div class="checkout-queue">{figures}</div></div>'
+        f'<div class="checkout-card{selected}"><div class="checkout-label">{label}</div>'
+        f'<div class="checkout-count">{int(row["Artikel gesamt"])} Artikel</div>'
         f'<div class="checkout-count">{count} {"Person" if count == 1 else "Personen"} vor Ihnen</div>{cart}{result}</div>'
     )
 
@@ -257,39 +267,56 @@ def checkout_card(lane, row, show_carts, prediction, recommended):
 st.image("assets/wieselhuber-logo.jpeg", width=260)
 st.markdown('<div class="tag">PROCESS EXCELLENCE · MACHINE LEARNING ERLEBEN</div>', unsafe_allow_html=True)
 st.title("Welche Kasse ist schneller?")
-st.markdown('<p class="intro">Vom Bauchgefühl zur datenbasierten Entscheidung – eine interaktive Reise durch Machine Learning am Beispiel der Supermarktkasse.</p>', unsafe_allow_html=True)
-st.caption("Workshop-Demonstration · Alle Daten und Ergebnisse sind simuliert und dienen der Veranschaulichung.")
+st.caption("Wählen Sie eine Kasse und decken Sie die Prognose auf. Alle Werte sind simuliert.")
+
+
+def lane_title(lane):
+    return "SB-Kasse D" if lane == "D" else f"Kasse {lane}"
+
+
+defaults = {
+    "A": (5, 45, 30, 3, 10, 5, 55),
+    "B": (4, 32, 25, 4, 15, 5, 45),
+    "C": (3, 48, 40, 2, 20, 10, 80),
+    "D": (6, 24, 10, 5, 5, 0, 25),
+}
+scene_area = st.container()
+st.markdown("#### Warteschlangen anpassen")
+quick = {}
+for col, (lane, values) in zip(st.columns(4), defaults.items()):
+    with col:
+        st.markdown(f"**{lane_title(lane)}**")
+        quick[lane] = (
+            st.number_input("Personen", 1, 8, values[0], key=f"lane_{lane}_customers"),
+            st.number_input("Artikel gesamt", 3, 160, values[1], key=f"lane_{lane}_items"),
+        )
+show_carts = st.checkbox("Wagenfüllstand anzeigen", key="choice_show_carts")
+st.caption("An Kasse D scannen die Kunden selbst. Weitere Einstellungen finden Sie in der Seitenleiste.")
 
 with st.sidebar:
     st.header("Ihr Szenario")
     st.write("Passen Sie die vier Warteschlangen an. Die Zahlen beschreiben jeweils die gesamte Schlange vor Ihnen.")
-    if st.button("Beispiel zurücksetzen", use_container_width=True):
+    def reset_example():
         for key in list(st.session_state):
             if key.startswith(("lane_", "choice", "reveal")):
                 del st.session_state[key]
-        st.rerun()
+
+    st.button("Beispiel zurücksetzen", use_container_width=True, on_click=reset_example)
     st.subheader("Rahmenbedingungen")
     weekday = st.selectbox("Wochentag", range(7), format_func=lambda x: ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"][x], index=5, key="lane_weekday")
     hour = st.slider("Uhrzeit", 8, 20, 17, format="%d Uhr", key="lane_hour")
     peak = st.checkbox("Stoßzeit", value=(16 <= hour <= 19 or weekday == 5), key="lane_peak", help="Manuelle Einschätzung für das aktuelle Szenario.")
     open_lanes = st.slider("Geöffnete Kassen", 1, 8, 4, key="lane_open")
     opening = st.checkbox("Eine zusätzliche Kasse öffnet", key="lane_opening")
-    defaults = {
-        "A": (5, 45, 30, 3, 10, 5, 55),
-        "B": (4, 32, 25, 4, 15, 5, 45),
-        "C": (3, 48, 40, 2, 20, 10, 80),
-        "D": (6, 24, 10, 5, 5, 0, 25),
-    }
     rows = []
     for lane, values in defaults.items():
-        with st.expander(f"Kasse {lane}", expanded=False):
-            customers = st.slider("Kunden vor Ihnen", 1, 8, values[0], key=f"lane_{lane}_customers")
-            items = st.slider("Artikel insgesamt", 3, 160, values[1], key=f"lane_{lane}_items")
+        with st.expander(lane_title(lane)):
+            customers, items = quick[lane]
             cash = st.slider("Erwarteter Barzahlungsanteil (%)", 0, 80, values[2], 5, key=f"lane_{lane}_cash")
-            experience = st.slider("Erfahrung der Kassenkraft", 1, 5, values[3], key=f"lane_{lane}_experience", help="1 = gering, 5 = hoch")
+            experience = values[3] if lane == "D" else st.slider("Erfahrung der Kassenkraft", 1, 5, values[3], key=f"lane_{lane}_experience", help="1 = gering, 5 = hoch")
             promotions = st.slider("Aktionsartikel (%)", 0, 60, values[4], 5, key=f"lane_{lane}_promotions")
             checks = st.slider("Erwarteter Anteil mit Altersprüfung (%)", 0, 30, values[5], 5, key=f"lane_{lane}_checks")
-            self_checkout = st.checkbox("SB-Kasse", key=f"lane_{lane}_self")
+            self_checkout = lane == "D"
             row = {
                 "Kunden": customers, "Artikel gesamt": items,
                 "Barzahlungsanteil (%)": cash, "Erfahrung": experience,
@@ -314,11 +341,6 @@ with st.sidebar:
 
 scenario = pd.DataFrame(rows, columns=FEATURES, index=list(defaults))
 scenario.index.name = "Kasse"
-st.divider()
-st.subheader("1 · Erst das Bauchgefühl")
-st.write("Ändern Sie die Schlangen in der Seitenleiste und wählen Sie eine Kasse. Die Bildschilder 1 bis 3 entsprechen den Kassen A bis C.")
-animated = st.toggle("Animierte Warteschlangen", value=True)
-show_carts = st.checkbox("Einkaufswagen-Füllstand anzeigen", key="choice_show_carts")
 revealed = st.session_state.get("reveal", False)
 predictions = {}
 fastest = None
@@ -330,36 +352,31 @@ cards = {
     lane: checkout_card(lane, row, show_carts, predictions.get(lane), lane == fastest)
     for lane, row in scenario.iterrows()
 }
-image_cards = "".join(cards[lane] for lane in ("A", "B", "C"))
-photo = '<img class="checkout-photo" src="app/static/Bild.png" width="1536" height="1024" alt="Supermarktkassen 1 bis 3">'
-if animated:
-    lanes = "".join(animated_lane(scenario.loc[lane], show_carts) for lane in "ABC")
-    scene = (
-        f'<div class="live-store">'
-        f'<div class="live-floor">{lanes}</div>'
-        f'<div class="checkout-overlays">{image_cards}</div></div>'
+with scene_area:
+    lanes = "".join(animated_lane(row, show_carts) for _, row in scenario.iterrows())
+    st.markdown(
+        f'<div class="live-store"><div class="live-floor">{lanes}</div>'
+        f'<div class="checkout-overlays">{"".join(cards.values())}</div></div>',
+        unsafe_allow_html=True,
     )
-else:
-    scene = (
-        f'<figure class="checkout-image-scene">{photo}'
-        f'<div class="checkout-overlays">{image_cards}</div></figure>'
+    if opening:
+        st.caption("Eine weitere Kasse öffnet. Die Prognose berücksichtigt mögliche Wechsel dorthin.")
+    choice = st.session_state.get("choice")
+    for col, lane in zip(st.columns(4), scenario.index):
+        col.button(
+            ("✓ " if choice == lane else "") + lane_title(lane),
+            key=f"choose_{lane}", use_container_width=True,
+            type="primary" if choice == lane else "secondary",
+            on_click=st.session_state.update, kwargs={"choice": lane},
+        )
+    st.button(
+        "Prognose ausblenden" if revealed else "Prognose aufdecken",
+        type="primary", disabled=choice is None, use_container_width=True,
+        on_click=st.session_state.update, kwargs={"reveal": not revealed},
     )
-st.markdown(scene + f'<div class="checkout-extra">{cards["D"]}</div>', unsafe_allow_html=True)
-if opening:
-    st.caption("Eine weitere Kasse öffnet. Die Prognose berücksichtigt mögliche Wechsel dorthin.")
-for col, lane in zip(st.columns(4), scenario.index):
-    with col:
-        if st.button(f"Kasse {lane} wählen", key=f"choose_{lane}", use_container_width=True):
-            st.session_state.choice = lane
-            st.rerun()
-choice = st.session_state.get("choice")
-if choice:
-    st.caption(f"Ihre Wahl: Kasse {choice}")
 
-st.button(
-    "Prognose aufdecken", type="primary", disabled=choice is None,
-    on_click=st.session_state.update, kwargs={"reveal": True},
-)
+with st.expander("Originalbild mit drei Kassen"):
+    st.image("static/Bild.png")
 
 if st.session_state.get("reveal") and choice is not None:
     st.divider()
@@ -375,9 +392,9 @@ if st.session_state.get("reveal") and choice is not None:
     st.subheader("3 · Das Modell macht eine Prognose")
     shortest = scenario["Kunden"].idxmin()
     c1, c2, c3 = st.columns(3)
-    c1.metric("Ihre Wahl", f"Kasse {choice}", fmt(predictions[choice]))
-    c2.metric("Wenigste Personen", f"Kasse {shortest}", fmt(predictions[shortest]))
-    c3.metric("Modell-Empfehlung", f"Kasse {fastest}", fmt(predictions[fastest]))
+    c1.metric("Ihre Wahl", lane_title(choice), fmt(predictions[choice]))
+    c2.metric("Wenigste Personen", lane_title(shortest), fmt(predictions[shortest]))
+    c3.metric("Modell-Empfehlung", lane_title(fastest), fmt(predictions[fastest]))
     if choice == fastest:
         st.success("Ihre Wahl liegt auch nach der Modellprognose vorne.")
     else:
