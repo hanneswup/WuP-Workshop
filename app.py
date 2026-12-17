@@ -287,6 +287,12 @@ defaults = {
     "C": (3, 48, 40, 2, 20, 10, 80),
     "D": (6, 24, 10, 5, 5, 0, 25),
 }
+sound, player = st.columns([1, 2])
+with sound:
+    play_sound = st.toggle("Kassenton", key="checkout_sound", help="Spielt Scannerpiepen und leise Hintergrundgeräusche in einer Schleife ab.")
+if play_sound:
+    with player:
+        st.audio("static/kassenton.wav", format="audio/wav", loop=True, autoplay=True)
 scene_area = st.container()
 st.markdown("#### Warteschlangen anpassen")
 quick = {}
@@ -305,7 +311,7 @@ with st.sidebar:
     st.write("Passen Sie die vier Warteschlangen an. Die Zahlen beschreiben jeweils die gesamte Schlange vor Ihnen.")
     def reset_example():
         for key in list(st.session_state):
-            if key.startswith(("lane_", "choice", "reveal")):
+            if key.startswith(("lane_", "choice", "reveal", "checkout_sound")):
                 del st.session_state[key]
 
     st.button("Beispiel zurücksetzen", use_container_width=True, on_click=reset_example)
