@@ -322,10 +322,27 @@ if play_sound:
         track = "markt-durchsagen.wav" if mode == "Regelmäßig" else "kassenton.wav"
         st.audio(f"static/{track}", format="audio/wav", loop=True, autoplay=True)
     if mode == "Interaktiv":
-        st.markdown("**Kassenöffnung ansagen**")
+        action = st.radio("Art der Durchsage", ["Personal rufen", "Kassenöffnung ansagen"],
+                          horizontal=True, key="audio_action", on_change=clear_clip)
+        prefix = "team" if action == "Personal rufen" else "kasse"
         for number, (lane, col) in enumerate(zip(defaults, st.columns(4)), start=1):
-            col.button(lane_title(lane), key=f"audio_open_{number}", on_click=announce,
-                       args=(f"kasse-{number}",), use_container_width=True)
+            col.button(lane_title(lane), key=f"audio_{prefix}_{number}", on_click=announce,
+                       args=(f"{prefix}-{number}",), use_container_width=True)
+        if prefix == "team":
+            with st.expander("Personalrufe mit eigener Stimme aufnehmen"):
+                st.caption("Die Aufnahmen ersetzen die Computerstimme für diese Sitzung. Beim Zurücksetzen werden sie gelöscht.")
+                for number, lane in enumerate(defaults, start=1):
+                    recording = st.audio_input(lane_title(lane), key=f"voice_input_{number}")
+                    if recording is not None:
+                        st.session_state[f"audio_voice_{number}"] = recording.getvalue()
+                    if f"audio_voice_{number}" in st.session_state:
+                        st.caption(f"{lane_title(lane)} · Eigene Stimme aktiv")
+                if st.button("Alle Aufnahmen entfernen"):
+                    for n in range(1, 5):
+                        st.session_state.pop(f"audio_voice_{n}", None)
+                        st.session_state.pop(f"voice_input_{n}", None)
+                    clear_clip()
+                    st.rerun()
         with st.expander("Weitere Durchsagen"):
             topics = ["SB-Hinweis", "Backabteilung", "Pfandbon", "Weitere Kasse"]
             for i, col in enumerate(st.columns(4)):
@@ -333,7 +350,10 @@ if play_sound:
         if "audio_clip" in st.session_state:
             clip = st.session_state.audio_clip
             with st.container(key=f"announcement_{st.session_state.audio_sequence}"):
-                st.audio(f"static/ansage-{clip}.wav", format="audio/wav", autoplay=True)
+                source = f"static/ansage-{clip}.wav"
+                if str(clip).startswith("team-"):
+                    source = st.session_state.get(f"audio_voice_{clip[-1]}", source)
+                st.audio(source, format="audio/wav", autoplay=True)
 scene_area = st.container()
 st.markdown("#### Warteschlangen anpassen")
 quick = {}
@@ -352,7 +372,7 @@ with st.sidebar:
     st.write("Passen Sie die vier Warteschlangen an. Die Zahlen beschreiben jeweils die gesamte Schlange vor Ihnen.")
     def reset_example():
         for key in list(st.session_state):
-            if key.startswith(("lane_", "choice", "reveal", "checkout_sound", "audio_")):
+            if key.startswith(("lane_", "choice", "reveal", "checkout_sound", "audio_", "voice_input_")):
                 del st.session_state[key]
 
     st.button("Beispiel zurücksetzen", use_container_width=True, on_click=reset_example)
